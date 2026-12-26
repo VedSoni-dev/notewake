@@ -1,5 +1,6 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod check;
+#[cfg(all(debug_assertions, target_os = "macos"))] mod dev;
 mod ear;
 mod gate;
 mod publik;
@@ -354,6 +355,7 @@ fn main() {
                     let _ = handle.emit("gate", Value::Null); let _ = handle.emit("open", ());
                 });
             }
+            #[cfg(all(debug_assertions, target_os = "macos"))] dev::start(app.handle().clone());
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 let mut second = Instant::now(); let mut beats = 0u64;

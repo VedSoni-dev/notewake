@@ -212,5 +212,5 @@ fn temp() -> Library { Library::new(Some(std::env::temp_dir().join(new_id()))) }
 #[test] fn names_and_money_are_tidied() {
     let names = ["Marisol Vega", "Oak Street", "SSO"].map(String::from);
     assert_eq!(tidy("We spend about$40,000. Ask Murisol, Mariso's team or Marisol.", &names), "We spend about $40,000. Ask Marisol, Mariso's team or Marisol.");
-    assert_eq!(tidy("Marcel on Main Strict, US$5", &names), "Marcel on Main Strict, US$5");
+    assert_eq!(tidy("Marcel on Main Strict, ok.$18, US$5", &names), "Marcel on Main Strict, ok. $18, US$5");
 }

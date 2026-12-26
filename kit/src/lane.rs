@@ -79,7 +79,7 @@ fn ends(text: &str) -> Vec<usize> {
 /// Small repairs to what the model wrote: "about$40" gets its space back, and a listed name heard one letter off is spelled right.
 pub fn tidy(text: &str, names: &[String]) -> String {
     let mut out = String::with_capacity(text.len() + 4); let mut last = ' ';
-    for c in text.chars() { if "$€£".contains(c) && last.is_lowercase() { out.push(' '); } out.push(c); last = c; }
+    for c in text.chars() { if "$€£".contains(c) && (last.is_lowercase() || ".,?!".contains(last)) { out.push(' '); } out.push(c); last = c; }
     let names: Vec<&str> = names.iter().flat_map(|n| n.split_whitespace()).filter(|n| n.chars().count() >= 5 && n.starts_with(char::is_uppercase)).collect();
     if names.is_empty() { return out; }
     out.split(' ').map(|w| {

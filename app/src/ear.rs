@@ -81,19 +81,21 @@ impl Drop for Ear { fn drop(&mut self) { unsafe { nw_recognizer_free(self.rec) }
 fn noise(t: &str) -> bool { !t.chars().any(char::is_alphanumeric) || (t.starts_with(['[', '(']) && t.ends_with([']', ')'])) }
 
 /// One voice: finds where speech starts and stops, and has each stretch read.
-pub struct Lane { pub speaker: Speaker, vad: *const c_void, pub fed: u64, open: Vec<f32>, fresh: usize }
+pub struct Lane { pub speaker: Speaker, vad: *const c_void, pub fed: u64, open: Vec<f32>, fresh: usize, recent: Vec<f32>, ended: usize }
 unsafe impl Send for Lane {}
 impl Lane {
     pub fn new(speaker: Speaker, ear: &Ear) -> Result<Lane, Fail> {
         let vad = unsafe { nw_vad(c(&ear.vad_model).as_ptr()) };
         if vad.is_null() { return Err(Fail::say("The speech model did not open. Remove it in Settings and download it again.")); }
-        Ok(Lane { speaker, vad, fed: 0, open: vec![], fresh: 0 })
+        Ok(Lane { speaker, vad, fed: 0, open: vec![], fresh: 0, recent: vec![], ended: 0 })
     }
     pub fn hear(&mut self, sound: &[f32], ear: &Ear, offset: f64, out: &mut dyn FnMut(Line)) {
         for s in sound.chunks(RATE / 10) {
             unsafe { nw_vad_feed(self.vad, s.as_ptr(), s.len() as c_int) };
             self.fed += s.len() as u64;
             self.open.extend_from_slice(s);
+            self.recent.extend_from_slice(s);
+            if self.recent.len() > 40 * RATE { self.recent.drain(..10 * RATE); }
             if unsafe { nw_vad_speaking(self.vad) } == 0 { let extra = self.open.len().saturating_sub(RATE / 2); self.open.drain(..extra); self.fresh = 0; } else { self.fresh += s.len(); }
             self.take(ear, offset, out);
         }
@@ -102,9 +104,15 @@ impl Lane {
         extern "C" fn give(ctx: *mut c_void, start: c_int, s: *const f32, n: c_int) { unsafe { *(ctx as *mut (i32, Vec<f32>)) = (start, std::slice::from_raw_parts(s, n as usize).to_vec()) } }
         let mut seg = (0i32, vec![]);
         while unsafe { nw_vad_next(self.vad, give, &mut seg as *mut _ as *mut c_void) } != 0 {
-            let start = offset + seg.0.max(0) as f64 / RATE as f64;
-            let h = ear.read(&seg.1);
-            for (at, text) in sentences(&h.text, &h.tokens, seg.1.len() as f64 / RATE as f64) { out(Line::new(start + at, self.speaker, tidy(&text, &ear.names))); }
+            // The detector notices speech a little late and clips a soft first word, so start up to 0.4 s earlier, never inside the stretch before.
+            let (begin, end) = (seg.0.max(0) as usize, seg.0.max(0) as usize + seg.1.len());
+            let kept = self.fed as usize - self.recent.len();
+            let lead = begin.saturating_sub(RATE * 2 / 5).max(self.ended).max(kept).min(begin);
+            self.ended = end;
+            let sound = [if begin >= kept { &self.recent[lead - kept..begin - kept] } else { &[] }, &seg.1[..]].concat();
+            let start = offset + lead as f64 / RATE as f64;
+            let h = ear.read(&sound);
+            for (at, text) in sentences(&h.text, &h.tokens, sound.len() as f64 / RATE as f64) { out(Line::new(start + at, self.speaker, tidy(&text, &ear.names))); }
             self.open.clear(); self.fresh = 0;
         }
     }
