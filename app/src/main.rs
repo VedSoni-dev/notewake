@@ -318,6 +318,11 @@ fn writer_label(w: &str) -> &str { match w { "claude" => "Claude", "codex" => "C
 
 fn main() {
     if std::env::var_os("PUBLIK_SELF_TEST").is_some() { println!("{}", publik::self_test()); return; }
+    // A windowed program has nowhere to print, so a crash leaves a note. It holds the place in the code, never what was said.
+    std::panic::set_hook(Box::new(|p| {
+        let text = format!("Notewake {} stopped at {}\n{}\n", env!("CARGO_PKG_VERSION"), p.location().map(|l| l.to_string()).unwrap_or_default(), std::backtrace::Backtrace::force_capture());
+        eprintln!("{text}"); if let Some(d) = models_dir().parent() { let _ = std::fs::create_dir_all(d); let _ = std::fs::write(d.join("crash.txt"), text); }
+    }));
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let Some(code) = check::run(&args) { std::process::exit(code); }
 

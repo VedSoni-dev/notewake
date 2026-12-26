@@ -21,7 +21,7 @@ trash = "5"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Power"] }
 
 [build-dependencies]
-tauri-build = { version = "2.8", default-features = false }
+tauri-build = { version = "2.8", default-features = false , features = [] }
 cc = "1"
 
 # Development on a Mac only: the window draws itself to PNG files (src/dev.rs).

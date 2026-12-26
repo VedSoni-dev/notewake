@@ -23,10 +23,11 @@ extern "C" {
 
 /// The two libraries sit beside the exe. In development on the Mac they come from vendor/mac.
 fn libraries() -> (PathBuf, PathBuf) {
-    if cfg!(windows) {
+    #[cfg(windows)] {
         let dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_default();
         (dir.join("onnxruntime.dll"), dir.join("sherpa-onnx-c-api.dll"))
-    } else {
+    }
+    #[cfg(not(windows))] {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../vendor/mac");
         (dir.join("libonnxruntime.dylib"), dir.join("libsherpa-onnx-c-api.dylib"))
     }
@@ -112,7 +113,7 @@ impl Lane {
             let sound = [if begin >= kept { &self.recent[lead - kept..begin - kept] } else { &[] }, &seg.1[..]].concat();
             let start = offset + lead as f64 / RATE as f64;
             let h = ear.read(&sound);
-            for (at, text) in sentences(&h.text, &h.tokens, sound.len() as f64 / RATE as f64) { out(Line::new(start + at, self.speaker, tidy(&text, &ear.names))); }
+            for (at, text) in sentences(&h.text, &h.tokens, sound.len() as f64 / RATE as f64).into_iter().filter(|x| !noise(&x.1)) { out(Line::new(start + at, self.speaker, tidy(&text, &ear.names))); }
             self.open.clear(); self.fresh = 0;
         }
     }

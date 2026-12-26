@@ -95,7 +95,9 @@ impl<'a> Writer<'a> {
 
     pub fn title(&self, m: &Meeting) -> Result<String, Fail> {
         let t = self.engine.reply("Name this meeting in two to five plain words. Reply with the name only.", &prefix(&m.transcript(), self.engine.window().min(3000)))?;
-        Ok(prefix(t.trim().split('\n').next().unwrap_or("").trim_matches(|c| " \"'.*#\r".contains(c)), 60))
+        let t = t.trim().split('\n').next().unwrap_or("").trim_matches(|c| " \"'.*#\r".contains(c));
+        let short = prefix(t, 60);
+        Ok(if short.len() < t.len() { short.rsplit_once(' ').map(|x| x.0.to_string()).unwrap_or(short) } else { short })
     }
 }
 
