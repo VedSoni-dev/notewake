@@ -1,0 +1,279 @@
+[
+ {
+  "id": "vendor",
+  "shape": "Customer call",
+  "notes": [
+   "2 budget",
+   "30 security worry",
+   "70 next step"
+  ],
+  "talk": [
+   [
+    "them",
+    "Thanks for making time. We run nine dental clinics and we spend about forty thousand dollars a year on scheduling software."
+   ],
+   [
+    "you",
+    "What is not working with it today?"
+   ],
+   [
+    "them",
+    "Two things. Reminders go out late, and the front desk types every patient in twice. We lose maybe six appointments a week per clinic."
+   ],
+   [
+    "you",
+    "Who else needs to agree before you switch?"
+   ],
+   [
+    "them",
+    "Our operations lead, Marisol, and the security team. Security will want to know where the data is stored. If it leaves the country, it is a no."
+   ],
+   [
+    "you",
+    "It stays in the country. I can send our security report tonight."
+   ],
+   [
+    "them",
+    "Great. Budget wise, we have thirty five thousand approved, but not a dollar more until July."
+   ],
+   [
+    "you",
+    "Understood. Would a trial in two clinics help?"
+   ],
+   [
+    "them",
+    "Yes, two clinics for thirty days. Start with Oak Street and Riverside. Not the downtown one, they are moving."
+   ],
+   [
+    "you",
+    "I will set up both by Monday. Can Marisol join a call on Wednesday at ten?"
+   ],
+   [
+    "them",
+    "I will ask her and confirm by tomorrow morning."
+   ],
+   [
+    "you",
+    "Actually wait, Wednesday is a holiday for us. Can we do Thursday at ten?"
+   ],
+   [
+    "them",
+    "Thursday at ten works."
+   ]
+  ],
+  "facts": [
+   [
+    "nine|9",
+    "clinic"
+   ],
+   [
+    "40,000|40000|forty thousand|40k"
+   ],
+   [
+    "late"
+   ],
+   [
+    "twice|double|duplicate"
+   ],
+   [
+    "six|6",
+    "appointment"
+   ],
+   [
+    "marisol"
+   ],
+   [
+    "35,000|35000|thirty five|35k"
+   ],
+   [
+    "july"
+   ],
+   [
+    "oak",
+    "riverside"
+   ],
+   [
+    "30 day|thirty day|30-day"
+   ],
+   [
+    "thursday"
+   ]
+  ],
+  "tasks": [
+   [
+    "security|report"
+   ],
+   [
+    "monday|both clinic|trial|set up"
+   ],
+   [
+    "confirm|ask"
+   ]
+  ],
+  "wrong": [
+   "wednesday at 10",
+   "meeting on wednesday",
+   "call on wednesday"
+  ],
+  "names": "Marisol, Oak Street, Riverside"
+ },
+ {
+  "id": "standup",
+  "shape": "Standup",
+  "notes": [
+   "10 login bug??",
+   "40 release"
+  ],
+  "talk": [
+   [
+    "them",
+    "Okay, quick one. I am Dana. Yesterday I finished the export screen, and today I start on search."
+   ],
+   [
+    "them",
+    "This is Luis. I am stuck on the login bug. It only happens on older phones, and I need a test device."
+   ],
+   [
+    "you",
+    "I have an old phone in my drawer. I will bring it to you after lunch."
+   ],
+   [
+    "them",
+    "Perfect. If I get it today, the fix can go out Thursday."
+   ],
+   [
+    "you",
+    "Do we still release on Friday?"
+   ],
+   [
+    "them",
+    "Dana again. I would move it to Monday. The export screen has not been reviewed, and nobody is around on the weekend."
+   ],
+   [
+    "you",
+    "Fine. Release moves to Monday the fourteenth. Luis, can you review the export screen?"
+   ],
+   [
+    "them",
+    "Yes, I will review it by end of day tomorrow."
+   ],
+   [
+    "you",
+    "And I will tell support about the new date."
+   ]
+  ],
+  "facts": [
+   [
+    "export"
+   ],
+   [
+    "search"
+   ],
+   [
+    "login"
+   ],
+   [
+    "older phone|old phone|older device"
+   ],
+   [
+    "monday"
+   ],
+   [
+    "14|fourteenth"
+   ],
+   [
+    "weekend|not been reviewed|not reviewed|unreviewed|review"
+   ]
+  ],
+  "tasks": [
+   [
+    "phone|device"
+   ],
+   [
+    "review"
+   ],
+   [
+    "support"
+   ]
+  ],
+  "wrong": [
+   "release on friday",
+   "releases friday"
+  ],
+  "names": "Dana, Luis"
+ },
+ {
+  "id": "lecture",
+  "shape": "Lecture",
+  "notes": [
+   "5 definition",
+   "60 exam!!"
+  ],
+  "talk": [
+   [
+    "them",
+    "Today is osmosis. Osmosis is the movement of water across a membrane, from the side with less dissolved salt to the side with more dissolved salt."
+   ],
+   [
+    "them",
+    "Notice that it is the water that moves, not the salt. Students get this backwards every single year."
+   ],
+   [
+    "them",
+    "Here is an example. If you put a red blood cell in pure water, water rushes in and the cell bursts. That is called lysis."
+   ],
+   [
+    "them",
+    "If you put the same cell in very salty water, water leaves and the cell shrivels. That is called crenation."
+   ],
+   [
+    "them",
+    "Plant cells are different. They have a rigid wall, so they get firm instead of bursting. That firmness is turgor pressure."
+   ],
+   [
+    "them",
+    "The midterm is on October twenty second. It covers chapters four to seven, and the osmosis diagram will be on it, so practice drawing it."
+   ],
+   [
+    "them",
+    "Lab reports are due the Friday before the midterm. Late reports lose ten percent a day."
+   ]
+  ],
+  "facts": [
+   [
+    "osmosis",
+    "water",
+    "membrane"
+   ],
+   [
+    "water moves|water that moves|not the salt|not salt"
+   ],
+   [
+    "lysis|burst"
+   ],
+   [
+    "crenation|shrivel"
+   ],
+   [
+    "wall|turgor"
+   ],
+   [
+    "october 22|22nd|twenty second"
+   ],
+   [
+    "four|4",
+    "seven|7"
+   ],
+   [
+    "diagram"
+   ],
+   [
+    "10%|ten percent|10 percent"
+   ]
+  ],
+  "tasks": [],
+  "wrong": [
+   "salt moves across"
+  ]
+ }
+]

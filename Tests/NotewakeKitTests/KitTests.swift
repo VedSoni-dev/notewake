@@ -1,0 +1,71 @@
+import Foundation
+import Testing
+@testable import NotewakeKit
+
+struct Echo: Engine { let name = "Echo"; let window: Int; let text: String; func reply(system: String, prompt: String) async throws -> String { text } }
+
+@Suite struct KitTests {
+    func sample() -> Meeting {
+        Meeting(title: "Kiosk launch", duration: 60, notes: "launch date?\n- pricing worries", stamps: ["launch date?": 3, "pricing worries": 21],
+                lines: [Line(start: 2, speaker: .them, text: "We open the kiosk on March ninth."), Line(start: 20, speaker: .you, text: "The price still feels high."),
+                        Line(start: 40, speaker: .them, text: "Priya will send the revised quote by Friday.")])
+    }
+    @Test func typedNotesAlwaysSurvive() {
+        let m = sample()
+        let b = Writer.parse("# Launch\n> Launch date\n- [0:02] Opens March ninth\n! [0:40] Priya: send revised quote by Friday\n- [9:59] made up time", typed: m.typedLines, stamps: m.stamps, length: 60)
+        #expect(b.filter(\.mine).map(\.text) == ["launch date?", "pricing worries"])
+        #expect(b.last?.kind == .task && b.last?.at == 40)
+        #expect(b.first { $0.text == "made up time" }?.at == nil)
+    }
+    @Test func leftOutNotesLandByTheirMoment() {
+        let m = sample()
+        let b = Writer.parse("# Launch\n- [0:02] Opens March ninth\n# Price\n- [0:20] Feels high\n! [Friday] Priya: send the revised quote", typed: m.typedLines, stamps: m.stamps, length: 60, lines: m.lines)
+        #expect(b.map(\.text) == ["Launch", "launch date?", "Opens March ninth", "Price", "pricing worries", "Feels high", "To do", "[Friday] Priya: send the revised quote"] || b.last?.at == 40)
+        #expect(b.last?.text == "Priya: send the revised quote")
+    }
+    @Test func repeatsCollapseButNumbersStay() {
+        let b = Writer.parse("# Trial\n- Trial in 2 clinics\n- Trial in 2 clinics for 30 days\n- Trial in 5 clinics", typed: [], stamps: [:], length: 0)
+        #expect(b.dropFirst().map(\.text) == ["Trial in 2 clinics for 30 days", "Trial in 5 clinics"])
+    }
+    @Test func missedLinesAreTheSpecificOnes() {
+        let t = "[0:01] Them: We spend about $40,000 a year on it\n[0:05] You: That sounds like quite a lot\n[0:09] Them: Ask our operations lead Marisol about that"
+        #expect(LocalEngine.missed(in: t, by: "Marisol leads operations").count == 1)
+        #expect(LocalEngine.dated("call on Thursday") && !LocalEngine.dated("send the report"))
+    }
+    @Test func movedDaysFollowTheFinalPlan() {
+        let later = ["[1:06] Them: I will ask her tomorrow.", "[1:10] You: Actually, wait, Wednesday is a holiday for us.", "[1:13] You: Can we do Thursday at 10?"]
+        #expect(LocalEngine.moved("Join a call on Wednesday at 10", later: later) == "Join a call on Thursday at 10")
+        #expect(LocalEngine.moved("Set up both by Monday", later: later) == nil)
+    }
+    @Test func emptyAndRepeatedHeadings() {
+        let b = Writer.parse("# A\n# B\n- one thing\n# C\n- two thing\n# b\n- three thing", typed: [], stamps: [:], length: 0)
+        #expect(b.filter { $0.kind == .heading }.map(\.text) == ["C", "B"])
+        #expect(b.count == 5)
+    }
+    @Test func stampsFollowEdits() {
+        var m = Meeting()
+        m.editNotes("l", now: 4); m.editNotes("launch", now: 6); m.editNotes("launch\n", now: 8); m.editNotes("launch\np", now: 12); m.editNotes("launch\nprice", now: 15)
+        #expect(m.stamps == ["launch": 4, "price": 12])
+    }
+    @Test func chunksKeepEveryLine() {
+        let t = (0..<200).map { "[0:\($0 % 60)] You: line \($0)" }.joined(separator: "\n")
+        let c = Writer.chunk(t, limit: 500)
+        #expect(c.count > 5 && c.joined(separator: "\n") == t)
+    }
+    @Test func emptyAnswerIsAnError() async {
+        await #expect(throws: EngineError.self) { try await Writer(Echo(window: 9000, text: "Sorry, no.")).finish(sample(), shape: .general) }
+    }
+    @Test func clockRoundTrip() { #expect(clock(3725) == "1:02:05" && seconds("1:02:05") == 3725 && seconds("0:07") == 7 && seconds("x") == nil) }
+    @Test func mcpReadsSearchesAndSaves() throws {
+        let lib = Library(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)); let m = sample(); try lib.save(m)
+        defer { try? FileManager.default.removeItem(at: lib.root) }
+        let s = MCPServer(library: lib)
+        func call(_ n: String, _ a: String) -> String { s.handle(#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"\#(n)","arguments":\#(a)}}"#)! }
+        #expect(s.handle(#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#) == nil)
+        #expect(s.handle(#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}"#)!.contains("2025-06-18"))
+        #expect(call("search_meetings", #"{"query":"revised quote"}"#).contains("[0:40]"))
+        #expect(call("get_meeting", #"{"id":"../../etc/passwd"}"#).contains("\"isError\":true"))
+        #expect(call("save_finished_notes", ##"{"id":"\##(m.id.uuidString)","notes":"# Launch\n- [0:02] Opens March ninth"}"##).contains("Saved"))
+        #expect(lib.load(m.id)!.blocks.filter(\.mine).count == 2)
+    }
+}

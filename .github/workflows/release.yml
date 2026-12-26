@@ -1,0 +1,28 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift --version
+      - run: swift test
+      - run: scripts/build-app.sh
+      - name: Package
+        run: |
+          ditto -c -k --keepParent build/Notewake.app Notewake-mac-arm64.zip
+          shasum -a 256 Notewake-mac-arm64.zip | tee Notewake-mac-arm64.zip.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Notewake-mac-arm64
+          path: Notewake-mac-arm64.zip*
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" Notewake-mac-arm64.zip Notewake-mac-arm64.zip.sha256 docs/finished.png --title "Notewake $GITHUB_REF_NAME" --notes-file docs/release-notes.md
