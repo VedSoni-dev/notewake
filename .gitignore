@@ -1,0 +1,6 @@
+target/
+dist/
+vendor/win/
+vendor/mac/
+app/gen/
+.DS_Store
