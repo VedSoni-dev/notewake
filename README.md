@@ -45,7 +45,10 @@ scripts/build-app.sh                 # build/Notewake.app, ad-hoc signed
 CONFIG=debug scripts/build-app.sh    # development build, no sign-in
 ```
 
+## How good are the notes?
+`python3 eval/run.py mac` speaks three short invented meetings, transcribes them and checks 33 facts and to-dos. With natural voices the on-device writer got 31 of 33 and Claude got 33 of 33, with no wrong dates. These are the meetings it was tuned on, so expect real calls to be harder.
+
 ## Limits
-Speech recognition mishears names and accents. The on-device writer is small, so check anything important against the linked line. Speakers are only You and Them.
+macOS only for now. Speech recognition mishears names and accents. The on-device writer is small, so check anything important against the linked line. Speakers are only You and Them.
 
 MIT licensed.
