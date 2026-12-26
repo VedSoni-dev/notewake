@@ -15,12 +15,12 @@ Needs Windows 10 (1903 or later) or 11, x64, about 1 GB free. Use headphones for
 - [ ] No black console window flashes at any point, here or later.
 
 ## 3. Speech model
-- [ ] Press Start a meeting. It asks first, showing sizes. Choose Parakeet (672 MB). Progress moves; Cancel, then Download again carries on where it stopped.
+- [ ] Press New note, then Record. It asks first, showing sizes. Choose Parakeet (672 MB). Progress moves; Cancel, then Download again carries on where it stopped.
 
 ## 4. Both lanes
 - [ ] In PowerShell: `.\Notewake.exe --live 30 | Out-Host`. Talk, and play a YouTube video of someone speaking. Lines come out as `You:` and `Them:`.
 - [ ] In the app, record a real call for two minutes (Zoom, Meet or Teams). Your words are You, theirs are Them.
-- [ ] Leave 30 seconds with nothing playing, then play speech again. Its times still match the clock on the Stop button.
+- [ ] Leave 30 seconds with nothing playing, then play speech again. Its times still match the clock next to the stop square.
 - [ ] While recording, plug in or remove headphones. Both lanes carry on within a few seconds.
 - [ ] Without headphones, the other side's words do not show up twice.
 - [ ] Settings > Privacy & security > Microphone > turn off "Let desktop apps access your microphone", then record. Notewake says so and still records the PC's sound. Turn it back on.
@@ -29,8 +29,8 @@ Needs Windows 10 (1903 or later) or 11, x64, about 1 GB free. Use headphones for
 
 ## 5. Notes
 - [ ] Type three short lines during a recording, including one with a day in it. Say "I will send the report on Wednesday", then "Actually, Wednesday is a holiday, I will do Thursday".
-- [ ] Press Stop and pick a writer. Try Claude, and Codex, publik and Ollama if you have them. For Claude or Codex, note whether it was installed with npm or the installer.
-- [ ] Your lines are there word for word with an orange edge. The promise is a to-do, for Thursday. Clicking a time lights up the line where it was said.
+- [ ] Click the stop square and pick a writer. Try Claude, and Codex, publik and Ollama if you have them. For Claude or Codex, note whether it was installed with npm or the installer.
+- [ ] Your lines are there word for word in black, what was filled in is grey. The promise is a to-do, for Thursday. Clicking a time lights up the line where it was said.
 - [ ] Ask "What do I owe people?" and one question of your own.
 - [ ] Search, New folder (right-click a meeting), Save as Markdown, Import a recording, Delete (it lands in the Recycle Bin).
 - [ ] Ctrl+N, Ctrl+R, Ctrl+Enter, Ctrl+F, Ctrl+O, Ctrl+comma. Ctrl+R must record, not reload.

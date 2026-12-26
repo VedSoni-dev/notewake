@@ -13,5 +13,5 @@ cat > "$A/Contents/Info.plist" <<'P'
 </dict></plist>
 P
 codesign --force -s - "$A" 2>/dev/null
-ENVS=(); for v in NOTEWAKE_HOME NOTEWAKE_MODELS NOTEWAKE_GATE NOTEWAKE_OLLAMA; do [ -n "${!v:-}" ] && ENVS+=(--env "$v=${!v}"); done
+ENVS=(); for v in NOTEWAKE_HOME NOTEWAKE_MODELS NOTEWAKE_GATE NOTEWAKE_OLLAMA NOTEWAKE_SCRIPT; do [ -n "${!v:-}" ] && ENVS+=(--env "$v=${!v}"); done
 open -n ${ENVS[@]+"${ENVS[@]}"} "$A" ${1+--args "$@"}

@@ -310,7 +310,7 @@ fn writer_label(w: &str) -> &str { match w { "claude" => "Claude", "codex" => "C
 /// Windows 11 can colour the title bar, so it reads as part of the sidebar. Windows 10 ignores this.
 #[cfg(windows)] fn tint(w: &tauri::WebviewWindow) {
     let dark = matches!(w.theme(), Ok(tauri::Theme::Dark));
-    let rgb: u32 = if dark { 0x0C1116 } else { 0xEDF2F6 };
+    let rgb: u32 = if dark { 0x151412 } else { 0xF5F3EE };
     let bgr = (rgb & 0xFF) << 16 | (rgb & 0xFF00) | rgb >> 16;
     if let Ok(h) = w.hwnd() { unsafe { windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute(h.0 as _, 35, &bgr as *const u32 as *const _, 4); } }
 }

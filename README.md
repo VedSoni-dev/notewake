@@ -1,10 +1,10 @@
 # Notewake for Windows
 
-Type a few words in a meeting. Notewake transcribes the rest on your PC and finishes your notes afterwards. No bot joins the call, and audio is never saved. The Mac app is at https://github.com/VedSoni-dev/notewake.
+Type a few words in a meeting. Notewake transcribes the rest on your PC and finishes your notes afterwards. No bot joins the call, and audio is never saved. The Mac app lives in the folder above this one.
 
 ![Finished notes beside the answers](docs/finished.png)
 
-**Not released yet.** It has not run on a real Windows PC. See [TESTING.md](TESTING.md).
+**Test build.** It has not run on a real Windows PC yet. See [TESTING.md](TESTING.md).
 
 ## How it is built
 - `kit/`: the Mac app's NotewakeKit in Rust: notes format, spoken promises, moved dates, search, meeting files, writers, and `notewake-mcp.exe` with the same five tools.
