@@ -197,6 +197,7 @@ enum WriterChoice: String, CaseIterable, Identifiable {
     }
     func cancelWork() { work?.cancel(); busy = nil }
     func ask(_ q: String) {
+        if askEverything, let known = Writer.owed(q, in: meetings) { answers.append((q, known)); return }
         let pool: [Meeting] = askEverything ? Library.rank(q, in: meetings, limit: 4).map(\.meeting) : current.map { [$0] } ?? []
         guard !pool.isEmpty else { answers.append((q, "None of your meetings mention that.")); return }
         busy = "Reading \(pool.count == 1 ? "this meeting" : "\(pool.count) meetings")"; progress = 0

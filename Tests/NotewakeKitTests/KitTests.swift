@@ -53,6 +53,11 @@ struct Echo: Engine { let name = "Echo"; let window: Int; let text: String; func
         #expect(m.map { "\($0.owner): \($0.action)" } == ["Them: order 200 tubes by Friday", "You: send you the sign text tomorrow"])
         #expect(LocalEngine.merge([Promise(time: "0:57", owner: "I", action: "call Omar")], with: [], transcript: t).first?.owner == "You")
     }
+    @Test func owedComesFromTheTasks() {
+        var m = sample(); m.blocks = [Block(kind: .task, text: "You: send the sign text tomorrow", at: 57), Block(kind: .task, text: "Them: order tubes"), Block(kind: .task, text: "You: old one", done: true)]
+        #expect(Writer.owed("What do I owe people?", in: [m]) == "- Send the sign text tomorrow [0:57]")
+        #expect(Writer.owed("What did we decide?", in: [m]) == nil)
+    }
     @Test func emptyAndRepeatedHeadings() {
         let b = Writer.parse("# A\n# B\n- one thing\n# C\n- two thing\n# b\n- three thing", typed: [], stamps: [:], length: 0)
         #expect(b.filter { $0.kind == .heading }.map(\.text) == ["C", "B"])
