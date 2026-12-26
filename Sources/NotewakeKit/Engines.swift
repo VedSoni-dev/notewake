@@ -68,8 +68,13 @@ extension LocalEngine {
                 topics[i].facts.append(f); topics[i].facts.sort { (seconds($0.time) ?? 0) < (seconds($1.time) ?? 0) }
             }
         }
-        let who = LanguageModelSession(instructions: "Find what people in this transcript said they will do: \"I will\", \"I can send\", \"let me\", or yes to a request. List each one separately and name the thing, not \"it\" or \"both\". Not plans for the whole group and not things already done. If the plan changed, use the final version. \(base)")
+        let who = LanguageModelSession(instructions: "Find what people in this transcript said they will do: \"I will\", \"I can\", \"let me\", or yes to a request. Not plans for the whole group and not things already done. If the plan changed, use the final version. \(base)")
         var promises = (try? await who.respond(to: text, generating: Promises.self, options: calm).content.list) ?? []
+        // Saying "I will" out loud always counts, whether or not the model noticed.
+        for v in LocalEngine.vows(in: text) where !promises.contains(where: { p in
+            let a = Set(Library.words(p.action)), b = Set(Library.words(v.action)); return !a.isEmpty && Double(a.intersection(b).count) / Double(max(1, min(a.count, b.count))) >= 0.5
+        }) { promises.append(v) }
+        promises.sort { (seconds($0.time) ?? 0) < (seconds($1.time) ?? 0) }
         // Plans move during a meeting. Anything with a day or a time is checked against what was said next.
         for i in promises.indices where LocalEngine.dated(promises[i].action) {
             promises[i].action = await settle(promises[i].action, at: promises[i].time, in: text)
@@ -81,6 +86,20 @@ extension LocalEngine {
             + promises.map { "! [\($0.time)] \($0.owner): \($0.action)" }).joined(separator: "\n")
     }
     static let turns = ["actually", "wait", "instead", "move", "moves", "change", "changed", "rather", "scratch", "sorry", "cancel", "push", "reschedule"]
+    /// "[0:37] You: I can send our security report tonight." gives You: send our security report tonight.
+    static func vows(in transcript: String) -> [Promise] {
+        transcript.components(separatedBy: "\n").compactMap { line in
+            let (t, rest) = Writer.stamp(line)
+            guard let t, let c = rest.range(of: ": "), !rest.hasSuffix("?") else { return nil }
+            let said = String(rest[c.upperBound...])
+            guard let r = said.range(of: #"(?i)\bI(?:['’]ll| will| can (?=send|bring|share|write|set|book|check|call|email|review))\s*"#, options: .regularExpression) else { return nil }
+            var act = String(said[r.upperBound...].prefix { !".;".contains($0) }).trimmingCharacters(in: .whitespaces)
+            for w in ["also ", "just ", "definitely "] where act.lowercased().hasPrefix(w) { act = String(act.dropFirst(w.count)) }
+            let n = act.split(separator: " ").count
+            guard (2...22).contains(n), !["be ", "not ", "never ", "say ", "admit "].contains(where: { act.lowercased().hasPrefix($0) }) else { return nil }
+            return Promise(time: clock(t), owner: String(rest[..<c.lowerBound]), action: act)
+        }
+    }
     static let days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
     /// "Wednesday at 10", then "Actually, wait, Wednesday is a holiday. Can we do Thursday?" becomes "Thursday at 10".
     /// Only when the note's own day is named again beside a word of change and a different day follows.

@@ -37,6 +37,10 @@ struct Echo: Engine { let name = "Echo"; let window: Int; let text: String; func
         #expect(LocalEngine.moved("Join a call on Wednesday at 10", later: later) == "Join a call on Thursday at 10")
         #expect(LocalEngine.moved("Set up both by Monday", later: later) == nil)
     }
+    @Test func spokenPromisesAreFound() {
+        let v = LocalEngine.vows(in: "[0:37] You: It stays here. I can send our security report tonight.\n[1:00] Them: I'll be honest, no.\n[1:02] Them: And I will tell support about the new date.\n[1:04] You: I will, will I?")
+        #expect(v.map { "\($0.owner): \($0.action)" } == ["You: send our security report tonight", "Them: tell support about the new date"])
+    }
     @Test func emptyAndRepeatedHeadings() {
         let b = Writer.parse("# A\n# B\n- one thing\n# C\n- two thing\n# b\n- three thing", typed: [], stamps: [:], length: 0)
         #expect(b.filter { $0.kind == .heading }.map(\.text) == ["C", "B"])
