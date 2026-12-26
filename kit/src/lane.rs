@@ -75,3 +75,24 @@ fn ends(text: &str) -> Vec<usize> {
     if out.last() != Some(&text.len()) { out.push(text.len()); }
     out
 }
+
+/// Small repairs to what the model wrote: "about$40" gets its space back, and a listed name heard one letter off is spelled right.
+pub fn tidy(text: &str, names: &[String]) -> String {
+    let mut out = String::with_capacity(text.len() + 4); let mut last = ' ';
+    for c in text.chars() { if "$€£".contains(c) && last.is_lowercase() { out.push(' '); } out.push(c); last = c; }
+    let names: Vec<&str> = names.iter().flat_map(|n| n.split_whitespace()).filter(|n| n.chars().count() >= 5 && n.starts_with(char::is_uppercase)).collect();
+    if names.is_empty() { return out; }
+    out.split(' ').map(|w| {
+        let core = w.trim_matches(|c: char| !c.is_alphanumeric());
+        if !core.starts_with(char::is_uppercase) || names.contains(&core) { return w.to_string(); }
+        match names.iter().find(|n| n.chars().next() == core.chars().next() && one_off(n, core)) { Some(n) => w.replacen(core, n, 1), None => w.to_string() }
+    }).collect::<Vec<_>>().join(" ")
+}
+/// One letter changed, added or left out.
+fn one_off(a: &str, b: &str) -> bool {
+    let (a, b): (Vec<char>, Vec<char>) = (a.to_lowercase().chars().collect(), b.to_lowercase().chars().collect());
+    let (s, l) = if a.len() <= b.len() { (&a, &b) } else { (&b, &a) };
+    if l.len() - s.len() > 1 { return false; }
+    let same = s.iter().zip(l.iter()).take_while(|(x, y)| x == y).count();
+    s[same + usize::from(s.len() == l.len() && same < s.len())..] == l[(same + 1).min(l.len())..]
+}

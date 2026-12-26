@@ -1,5 +1,5 @@
 [workspace]
-members = ["kit"]
+members = ["kit", "app"]
 resolver = "2"
 
 [workspace.package]

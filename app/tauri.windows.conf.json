@@ -1,0 +1,11 @@
+{
+  "bundle": {
+    "resources": {
+      "../vendor/win/onnxruntime.dll": "onnxruntime.dll",
+      "../vendor/win/sherpa-onnx-c-api.dll": "sherpa-onnx-c-api.dll",
+      "../dist/notewake-mcp.exe": "notewake-mcp.exe",
+      "../LICENSE": "LICENSE.txt",
+      "../THIRD-PARTY.md": "THIRD-PARTY.md"
+    }
+  }
+}
