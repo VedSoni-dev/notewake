@@ -54,13 +54,13 @@ struct GateView: View {
     @ObservedObject var gate: GateModel
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("notewake").font(.system(size: 20, weight: .heavy)).fontWidth(.expanded).foregroundStyle(Look.ink)
+            Text("Notewake").font(Look.title(24)).foregroundStyle(Look.ink)
             Spacer()
             if let s = gate.screen {
                 Text(s.title).font(.system(size: 22, weight: .bold))
                 Text(s.body).font(.system(size: 14)).foregroundStyle(Look.soft).fixedSize(horizontal: false, vertical: true)
                 if let n = s.note { Text(n).font(.system(size: 12)).foregroundStyle(Look.soft) }
-                HStack { ForEach(Array(s.buttons.enumerated()), id: \.offset) { i, b in Button(b.label) { gate.press(b.action) }.buttonStyle(Pill(tint: Look.deep, filled: i == 0)) } }
+                HStack { ForEach(Array(s.buttons.enumerated()), id: \.offset) { i, b in Button(b.label) { gate.press(b.action) }.buttonStyle(Pill(tint: Look.ink, filled: i == 0)) } }
             } else { ProgressView().controlSize(.small) }
             Spacer()
         }.padding(40).frame(maxWidth: 480, maxHeight: .infinity, alignment: .leading).frame(maxWidth: .infinity).background(Look.page)

@@ -21,7 +21,8 @@ enum WriterChoice: String, CaseIterable, Identifiable {
     let library = Library()
     var meetings: [Meeting] = []
     var selected: UUID?
-    var query = ""
+    var query = "" { didSet { if !query.isEmpty { selected = nil } } }
+    var folder: String?
     var recordingID: UUID?
     var starting = false
     var stopping = false
@@ -33,7 +34,7 @@ enum WriterChoice: String, CaseIterable, Identifiable {
     var focusTime: Double?
     var showRaw = false
     var panel = Panel.transcript
-    var panelOpen = true
+    var panelOpen = false
     var answers: [(q: String, a: String)] = []
     var askEverything = false
     var events: [EKEvent] = []
@@ -88,6 +89,8 @@ enum WriterChoice: String, CaseIterable, Identifiable {
 
     var current: Meeting? { selected.flatMap { id in meetings.first { $0.id == id } } }
     var visible: [Meeting] { query.trimmingCharacters(in: .whitespaces).isEmpty ? meetings : Library.rank(query, in: meetings, limit: 50).map(\.meeting) }
+    func open(_ m: Meeting) { if selected != m.id { answers = [] }; selected = m.id; focusTime = nil; showRaw = m.blocks.isEmpty }
+    func home(_ f: String? = nil) { query = ""; folder = f; selected = nil }
     var folders: [String] { Array(Set(meetings.compactMap(\.folder))).sorted() }
 
     func edit(_ id: UUID, _ change: (inout Meeting) -> Void) {

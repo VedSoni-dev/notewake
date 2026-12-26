@@ -7,15 +7,15 @@ struct MainView: View {
     var body: some View {
         @Bindable var app = app
         HStack(spacing: 0) {
-            Sidebar().frame(width: 248)
+            Sidebar().frame(width: 216)
             Rectangle().fill(Look.hair).frame(width: 1)
-            Group { if let m = app.current { Page(meeting: m).id(m.id) } else { Shoreline() } }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.page)
+            Group { if let m = app.current { Page(meeting: m).id(m.id) } else { Home() } }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.page)
             if app.panelOpen, app.current != nil {
                 Rectangle().fill(Look.hair).frame(width: 1)
                 SidePanel().frame(width: 330)
             }
         }
-        .foregroundStyle(Look.ink).tint(Look.deep).background(.windowBackground)
+        .foregroundStyle(Look.ink).tint(Look.ink).background(Look.page)
         .alert("Notewake", isPresented: Binding(get: { app.problem != nil }, set: { if !$0 { app.problem = nil } })) { Button("OK") {} } message: { Text(app.problem ?? "") }
         .onChange(of: app.payment) { _, body in
             guard let body else { return }
@@ -27,44 +27,31 @@ struct MainView: View {
 
 struct Sidebar: View {
     @Environment(AppModel.self) var app
-    @State private var folder: String?
-    var groups: [(String, [Meeting])] {
-        let list = app.visible.filter { folder == nil || $0.folder == folder }
-        if !app.query.isEmpty { return [("Best matches", list)] }
-        var out: [(String, [Meeting])] = []
-        for m in list {
-            let c = Calendar.current, d = c.isDateInToday(m.created) ? "Today" : c.isDateInYesterday(m.created) ? "Yesterday" : m.created.formatted(.dateTime.weekday(.wide).month().day())
-            if out.last?.0 == d { out[out.count - 1].1.append(m) } else { out.append((d, [m])) }
-        }
-        return out
-    }
     var body: some View {
         @Bindable var app = app
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("notewake").font(.system(size: 15, weight: .heavy)).fontWidth(.expanded)
-                Spacer()
-                Button { app.selected = nil } label: { Image(systemName: "calendar") }.help("What's next")
-                Button { app.new() } label: { Image(systemName: "plus") }.help("New meeting (⌘N)")
-            }.buttonStyle(.plain).padding(.top, 38)
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Look.soft)
-                TextField("Search everything said", text: $app.query).textFieldStyle(.plain)
-            }.font(.system(size: 12.5)).padding(.horizontal, 9).frame(height: 30).background(Look.page, in: RoundedRectangle(cornerRadius: 7))
-            if !app.folders.isEmpty {
-                Picker("Folder", selection: $folder) { Text("All folders").tag(String?.none); ForEach(app.folders, id: \.self) { Text($0).tag(String?.some($0)) } }.labelsHidden().controlSize(.small)
+                TextField("Search", text: $app.query).textFieldStyle(.plain)
+            }.font(.system(size: 13)).padding(.horizontal, 10).frame(height: 32).background(Look.wash, in: RoundedRectangle(cornerRadius: 9)).padding(.top, 48).padding(.bottom, 10)
+            item("Home", "house", on: app.selected == nil && app.folder == nil && app.query.isEmpty) { app.home() }
+            if let id = app.recordingID, let m = app.meetings.first(where: { $0.id == id }) {
+                item(m.displayTitle, "waveform", tint: Look.flare, on: app.selected == id) { app.open(m); app.showRaw = true }
             }
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(groups, id: \.0) { g in
-                        Text(g.0).font(.system(size: 11, weight: .semibold)).foregroundStyle(Look.soft).padding(.top, 12).padding(.leading, 8)
-                        ForEach(g.1) { m in Row(meeting: m) }
-                    }
-                    if app.meetings.isEmpty { Text("Your meetings will collect here.").font(.system(size: 12)).foregroundStyle(Look.soft).padding(8) }
-                }
-            }.scrollIndicators(.never)
-            SettingsLink { Label("Settings", systemImage: "slider.horizontal.3").font(.system(size: 12.5)) }.buttonStyle(.plain).foregroundStyle(Look.soft).padding(.bottom, 12)
-        }.padding(.horizontal, 12).background(Material.ultraThin)
+            if !app.folders.isEmpty {
+                Text("Folders").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Look.soft).padding(.top, 18).padding(.leading, 10).padding(.bottom, 4)
+                ForEach(app.folders, id: \.self) { f in item(f, "folder", on: app.selected == nil && app.folder == f && app.query.isEmpty) { app.home(f) } }
+            }
+            Spacer()
+            SettingsLink { label("Settings", "gearshape", Look.soft) }.buttonStyle(.plain).padding(.bottom, 12)
+        }.padding(.horizontal, 12).background(Look.shore)
+    }
+    func label(_ t: String, _ icon: String, _ tint: Color) -> some View {
+        HStack(spacing: 9) { Image(systemName: icon).foregroundStyle(tint).frame(width: 17); Text(t).lineLimit(1); Spacer(minLength: 0) }
+            .font(.system(size: 13)).padding(.horizontal, 10).frame(height: 31).contentShape(Rectangle())
+    }
+    func item(_ t: String, _ icon: String, tint: Color = Look.soft, on: Bool, go: @escaping () -> Void) -> some View {
+        Button(action: go) { label(t, icon, tint).background(on ? Look.wash : .clear, in: RoundedRectangle(cornerRadius: 9)) }.buttonStyle(.plain)
     }
 }
 
@@ -73,18 +60,20 @@ struct Row: View {
     let meeting: Meeting
     @State private var naming = false
     @State private var name = ""
+    @State private var over = false
     var body: some View {
-        let on = app.selected == meeting.id
-        Button { if app.selected != meeting.id { app.answers = [] }; app.selected = meeting.id; app.focusTime = nil; app.showRaw = meeting.blocks.isEmpty } label: {
-            HStack(spacing: 8) {
-                RoundedRectangle(cornerRadius: 1).fill(app.recordingID == meeting.id ? Look.flare : on ? Look.deep : .clear).frame(width: 3, height: 26)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(meeting.displayTitle).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                    Text(meeting.created.formatted(date: .omitted, time: .shortened) + (meeting.duration > 0 ? "  ·  \(clock(meeting.duration))" : "")).font(.system(size: 11)).foregroundStyle(Look.soft).monospacedDigit()
+        let live = app.recordingID == meeting.id
+        Button { app.open(meeting) } label: {
+            HStack(spacing: 13) {
+                Image(systemName: live ? "waveform" : "doc.text").font(.system(size: 14)).foregroundStyle(live ? Look.flare : Look.soft).frame(width: 34, height: 34).background(Look.wash, in: RoundedRectangle(cornerRadius: 9))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(meeting.displayTitle).font(.system(size: 14, weight: .medium)).lineLimit(1)
+                    Text([live ? "Recording" : meeting.duration > 0 ? clock(meeting.duration) : "Notes only", meeting.folder].compactMap { $0 }.joined(separator: "  ·  ")).font(.system(size: 12)).foregroundStyle(Look.soft).monospacedDigit()
                 }
-                Spacer(minLength: 0)
-            }.padding(.vertical, 5).padding(.trailing, 6).background(on ? Look.page : .clear, in: RoundedRectangle(cornerRadius: 7)).contentShape(Rectangle())
-        }.buttonStyle(.plain)
+                Spacer(minLength: 8)
+                Text(meeting.created.formatted(date: .omitted, time: .shortened)).font(.system(size: 12)).foregroundStyle(Look.soft).monospacedDigit()
+            }.padding(.horizontal, 10).padding(.vertical, 8).background(over ? Look.shore : .clear, in: RoundedRectangle(cornerRadius: 12)).contentShape(Rectangle())
+        }.buttonStyle(.plain).onHover { over = $0 }
         .contextMenu {
             Menu("Folder") {
                 ForEach(app.folders, id: \.self) { f in Button(f) { app.edit(meeting.id) { $0.folder = f } } }
@@ -97,25 +86,59 @@ struct Row: View {
     }
 }
 
-/// The first screen: what is next, and one way in.
-struct Shoreline: View {
+/// The first screen: what is next, then everything so far.
+struct Home: View {
     @Environment(AppModel.self) var app
+    var groups: [(String, [Meeting])] {
+        let list = app.visible.filter { app.folder == nil || !app.query.isEmpty || $0.folder == app.folder }
+        if !app.query.isEmpty { return list.isEmpty ? [] : [("Best matches", list)] }
+        var out: [(String, [Meeting])] = []
+        for m in list {
+            let c = Calendar.current, d = c.isDateInToday(m.created) ? "Today" : c.isDateInYesterday(m.created) ? "Yesterday" : m.created.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+            if out.last?.0 == d { out[out.count - 1].1.append(m) } else { out.append((d, [m])) }
+        }
+        return out
+    }
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text(Date().formatted(.dateTime.weekday(.wide).month(.wide).day())).font(.system(size: 28, weight: .bold)).fontWidth(.expanded)
-            Text("Type what matters. Notewake listens to the rest, on this Mac, and fills in the gaps after.").font(.system(size: 14)).foregroundStyle(Look.soft).frame(maxWidth: 420, alignment: .leading)
-            HStack { Button("Start a meeting") { app.new(); app.record() }.buttonStyle(Pill(tint: Look.flare, filled: true)); Button("Import a recording…") { app.importAudio() }.buttonStyle(Pill()) }
-            if app.calendarOn {
-                if app.events.isEmpty { Text("Nothing on the calendar today or tomorrow.").font(.system(size: 13)).foregroundStyle(Look.soft) }
-                ForEach(app.events, id: \.eventIdentifier) { e in
-                    HStack(spacing: 14) {
-                        Text(e.startDate.formatted(date: .omitted, time: .shortened)).monospacedDigit().foregroundStyle(Look.soft).frame(width: 72, alignment: .leading)
-                        Text(e.title ?? "Untitled").fontWeight(.medium).lineLimit(1); Spacer()
-                        Button("Take notes") { app.new(title: e.title ?? ""); app.record() }.buttonStyle(Pill())
-                    }.font(.system(size: 13)).frame(maxWidth: 520)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(app.query.isEmpty ? app.folder ?? "Coming up" : "Search").font(Look.title(30)); Spacer()
+                    Button { app.importAudio() } label: { Image(systemName: "square.and.arrow.down") }.buttonStyle(.plain).foregroundStyle(Look.soft).help("Import a recording (⇧⌘I)").accessibilityLabel("Import a recording").padding(.trailing, 8)
+                    Button { app.folder = nil; app.new() } label: { Label("New note", systemImage: "plus") }.buttonStyle(Pill(filled: true)).help("New meeting (⌘N)")
+                }.padding(.bottom, 18)
+                if app.query.isEmpty, app.folder == nil { upcoming.padding(.bottom, 14) }
+                ForEach(groups, id: \.0) { g in
+                    Text(g.0).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Look.soft).padding(.top, 20).padding(.bottom, 6).padding(.leading, 10)
+                    ForEach(g.1) { Row(meeting: $0) }
                 }
-            } else { Button("Show my calendar here") { app.connectCalendar() }.buttonStyle(.link) }
-        }.padding(48).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                if groups.isEmpty { Text(app.query.isEmpty ? "Your notes will collect here." : "Nothing said or typed matches that.").font(.system(size: 13)).foregroundStyle(Look.soft).padding(10).padding(.top, 14) }
+            }.frame(maxWidth: 680).padding(.horizontal, 40).padding(.top, 60).padding(.bottom, 40).frame(maxWidth: .infinity)
+        }
+    }
+    var upcoming: some View {
+        HStack(alignment: .top, spacing: 22) {
+            HStack(alignment: .top, spacing: 9) {
+                Text(Date().formatted(.dateTime.day())).font(Look.title(38)).monospacedDigit()
+                VStack(alignment: .leading, spacing: 1) { Text(Date().formatted(.dateTime.month(.wide))).fontWeight(.medium); Text(Date().formatted(.dateTime.weekday(.wide))).foregroundStyle(Look.soft) }.font(.system(size: 12.5)).padding(.top, 8)
+            }.frame(width: 138, alignment: .leading)
+            VStack(alignment: .leading, spacing: 12) {
+                if !app.calendarOn {
+                    Text("See your next meetings here.").foregroundStyle(Look.soft)
+                    Button("Connect calendar") { app.connectCalendar() }.buttonStyle(Pill())
+                } else if app.events.isEmpty { Text("Nothing on the calendar today or tomorrow.").foregroundStyle(Look.soft).padding(.vertical, 12) }
+                ForEach(app.events, id: \.eventIdentifier) { e in
+                    HStack(spacing: 11) {
+                        Capsule().fill(Look.deep.opacity(0.6)).frame(width: 3, height: 32)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(e.title ?? "Untitled").fontWeight(.medium).lineLimit(1)
+                            Text((Calendar.current.isDateInToday(e.startDate) ? "" : "Tomorrow, ") + e.startDate.formatted(date: .omitted, time: .shortened)).font(.system(size: 12)).foregroundStyle(Look.soft).monospacedDigit()
+                        }
+                        Spacer(); Button("Take notes") { app.new(title: e.title ?? ""); app.record() }.buttonStyle(Pill()).disabled(app.recordingID != nil || app.starting)
+                    }
+                }
+            }.font(.system(size: 13.5)).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
+        }.padding(20).background(Look.card, in: RoundedRectangle(cornerRadius: 18)).overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Look.hair))
     }
 }
 
@@ -126,72 +149,111 @@ struct Page: View {
     @FocusState private var naming: Bool
     @State private var draft = ""
     @State private var name = ""
+    @State private var question = ""
     var live: Bool { app.recordingID == meeting.id }
     var raw: Bool { meeting.blocks.isEmpty || app.showRaw }
     var body: some View {
-        @Bindable var app = app
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                recordButton
-                if !meeting.blocks.isEmpty { Picker("", selection: $app.showRaw) { Text("Finished").tag(false); Text("Typed").tag(true) }.pickerStyle(.segmented).labelsHidden().fixedSize() }
+            HStack(spacing: 14) {
+                Button { app.selected = nil } label: { Label(app.folder ?? "Home", systemImage: "chevron.left") }.help("Back to your notes")
                 Spacer()
-                if let b = app.busy { ProgressView().controlSize(.small); Text(b).font(.system(size: 12)).foregroundStyle(Look.soft).lineLimit(1); Button("Cancel") { app.cancelWork() }.buttonStyle(.link).font(.system(size: 12)) }
-                else if !meeting.lines.isEmpty, !live {
-                    Menu(app.shape.rawValue) { ForEach(Template.allCases) { s in Button(s.rawValue) { app.shape = s } } }.menuStyle(.borderlessButton).fixedSize()
-                    Button(meeting.blocks.isEmpty ? "Finish my notes" : "Redo") { app.write(meeting.id) }.buttonStyle(Pill(tint: Look.deep, filled: meeting.blocks.isEmpty)).keyboardShortcut(.return, modifiers: .command)
-                }
-                Menu { Button("Copy as Markdown") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(meeting.markdown, forType: .string) }; Button("Save as Markdown…") { app.export(meeting) } } label: { Image(systemName: "square.and.arrow.up") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                Button { withAnimation(.snappy) { app.panelOpen.toggle() } } label: { Image(systemName: "sidebar.right") }.buttonStyle(.plain).help("Transcript and questions")
-            }.padding(.horizontal, 20).frame(height: 52)
-            Ribbon(levels: meeting.levels, marks: Array(meeting.stamps.values), duration: meeting.duration, live: live, focus: app.focusTime) { jump($0) }.padding(.horizontal, 20)
-            Rectangle().fill(Look.hair).frame(height: 1).padding(.top, 8)
+                Menu { Button("Copy as Markdown") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(meeting.markdown, forType: .string) }; Button("Save as Markdown…") { app.export(meeting) } } label: { Image(systemName: "square.and.arrow.up") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("Share")
+                Button { withAnimation(.snappy) { app.panelOpen.toggle() } } label: { Image(systemName: "sidebar.right") }.help("Transcript and questions").accessibilityLabel("Transcript and questions")
+            }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Look.soft).padding(.horizontal, 20).frame(height: 48)
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
-                    TextField("Name this meeting", text: $name).focused($naming).onAppear { name = meeting.title }
-                        .onChange(of: name) { _, t in if t != meeting.title { app.edit(meeting.id) { $0.title = t } } }
+                    TextField("New note", text: $name, axis: .vertical).focused($naming).onAppear { name = meeting.title }
+                        .onChange(of: name) { _, t in if t.contains("\n") { name = t.replacingOccurrences(of: "\n", with: ""); typing = true } else if t != meeting.title { app.edit(meeting.id) { $0.title = t } } }
                         .onChange(of: meeting.title) { _, t in if !naming, t != name { name = t } }
-                        .textFieldStyle(.plain).font(.system(size: 26, weight: .bold)).fontWidth(.expanded)
-                    Text(meeting.created.formatted(date: .complete, time: .shortened) + (meeting.writtenBy != nil && !raw ? "  ·  finished by \(meeting.writtenBy!)" : "")).font(.system(size: 12)).foregroundStyle(Look.soft).padding(.bottom, 14)
+                        .textFieldStyle(.plain).font(Look.title(32))
+                    HStack(spacing: 7) {
+                        Chip(icon: "calendar", text: Calendar.current.isDateInToday(meeting.created) ? "Today" : meeting.created.formatted(.dateTime.month(.abbreviated).day()))
+                        if meeting.duration > 0 { Chip(icon: "clock", text: clock(meeting.duration)) }
+                        if let f = meeting.folder { Chip(icon: "folder", text: f) }
+                        if let w = meeting.writtenBy, !raw { Chip(icon: "sparkle", text: w) }
+                        Spacer(minLength: 0)
+                        if !meeting.blocks.isEmpty { versions }
+                    }.padding(.top, 6).padding(.bottom, 20)
                     if raw { editor } else { ForEach(meeting.blocks) { BlockRow(meeting: meeting, block: $0) { jump($0) } } }
-                }.frame(maxWidth: 640, alignment: .leading).padding(.horizontal, 40).padding(.vertical, 28).frame(maxWidth: .infinity)
+                }.frame(maxWidth: 660, alignment: .leading).padding(.horizontal, 40).padding(.top, 22).padding(.bottom, 130).frame(maxWidth: .infinity)
             }
         }
+        .overlay(alignment: .bottom) { dock }
         .onAppear { if raw { typing = true } }
     }
-    func jump(_ t: Double) { app.panelOpen = true; app.panel = .transcript; app.focusTime = t }
+    func jump(_ t: Double) { withAnimation(.snappy) { app.panelOpen = true }; app.panel = .transcript; app.focusTime = t }
+
+    /// Finished notes, or exactly what you typed.
+    var versions: some View {
+        HStack(spacing: 2) {
+            ForEach([(false, "sparkle", "Finished notes"), (true, "pencil", "What you typed")], id: \.1) { r, icon, tip in
+                Button { app.showRaw = r } label: { Image(systemName: icon).font(.system(size: 11.5)).frame(width: 28, height: 22).foregroundStyle(app.showRaw == r ? Look.ink : Look.soft).background(app.showRaw == r ? Look.card : .clear, in: Capsule()).contentShape(Rectangle()) }.help(tip).accessibilityLabel(tip)
+            }
+        }.buttonStyle(.plain).padding(2).background(Look.wash, in: Capsule())
+    }
+    var dock: some View {
+        VStack(spacing: 12) {
+            if let b = app.busy {
+                HStack(spacing: 9) { ProgressView().controlSize(.small); Text(b).lineLimit(1); Button("Cancel") { app.cancelWork() }.buttonStyle(.plain).foregroundStyle(Look.soft) }.font(.system(size: 12.5)).padding(.horizontal, 16).modifier(Floating())
+            } else if !meeting.lines.isEmpty, !live, raw || meeting.blocks.isEmpty {
+                Button { app.write(meeting.id) } label: { Label(meeting.blocks.isEmpty ? "Finish my notes" : "Finish them again", systemImage: "sparkle").padding(.horizontal, 6) }.buttonStyle(Pill(filled: true)).keyboardShortcut(.return, modifiers: .command)
+            }
+            HStack(spacing: 10) {
+                HStack(spacing: 2) {
+                    recordButton
+                    Button { withAnimation(.snappy) { app.panelOpen = !(app.panelOpen && app.panel == .transcript); app.panel = .transcript } } label: { Image(systemName: "text.quote").font(.system(size: 12.5)).foregroundStyle(Look.soft).frame(width: 34, height: 44).contentShape(Rectangle()) }.buttonStyle(.plain).help("Show the transcript").accessibilityLabel("Show the transcript")
+                }.padding(.leading, 16).padding(.trailing, 6).modifier(Floating())
+                HStack(spacing: 8) {
+                    TextField("Ask about this meeting", text: $question).textFieldStyle(.plain).font(.system(size: 13.5)).onSubmit(send)
+                    if !meeting.lines.isEmpty, !live {
+                        Menu(app.shape.rawValue) { ForEach(Template.allCases) { s in Button(s.rawValue) { app.shape = s; app.write(meeting.id) } } }.menuStyle(.borderlessButton).fixedSize().font(.system(size: 12.5)).foregroundStyle(Look.soft).help("Rewrite the notes in another shape").disabled(app.busy != nil)
+                    }
+                    Button(action: send) { Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold)).foregroundStyle(Look.page).frame(width: 28, height: 28).background(question.isEmpty ? Look.soft.opacity(0.45) : Look.ink, in: Circle()) }.buttonStyle(.plain).disabled(question.isEmpty || app.busy != nil).accessibilityLabel("Ask")
+                }.padding(.leading, 18).padding(.trailing, 9).modifier(Floating())
+            }.frame(maxWidth: 600)
+        }.padding(.horizontal, 32).padding(.top, 40).padding(.bottom, 20).frame(maxWidth: .infinity)
+        .background(LinearGradient(colors: [Look.page.opacity(0), Look.page], startPoint: .top, endPoint: .center).allowsHitTesting(false))
+    }
+    func send() {
+        let q = question.trimmingCharacters(in: .whitespaces); guard !q.isEmpty, app.busy == nil else { return }
+        question = ""; withAnimation(.snappy) { app.panelOpen = true }; app.panel = .ask; app.ask(q)
+    }
     var recordButton: some View {
         Button { app.selected = meeting.id; app.toggleRecording() } label: {
-            HStack(spacing: 7) {
-                if app.starting || app.stopping { ProgressView().controlSize(.mini) } else { RoundedRectangle(cornerRadius: live ? 2 : 5).frame(width: 9, height: 9) }
-                Text(live ? "Stop  \(clock(app.elapsed))" : meeting.duration > 0 ? "Keep recording" : "Record").monospacedDigit()
-            }
-        }.buttonStyle(Pill(tint: Look.flare, filled: live || meeting.duration == 0)).disabled(app.starting || app.stopping || (app.recordingID != nil && !live)).keyboardShortcut("r", modifiers: .command)
+            HStack(spacing: 9) {
+                if app.starting || app.stopping { ProgressView().controlSize(.mini) } else { Bars(levels: meeting.levels, live: live).foregroundStyle(Look.flare) }
+                Text(live ? clock(app.elapsed) : meeting.duration > 0 ? "Resume" : "Record").monospacedDigit()
+                if live { RoundedRectangle(cornerRadius: 2.5).fill(Look.flare).frame(width: 11, height: 11) }
+            }.font(.system(size: 13, weight: .medium)).fixedSize().frame(height: 44).contentShape(Rectangle())
+        }.buttonStyle(.plain).disabled(app.starting || app.stopping || (app.recordingID != nil && !live)).keyboardShortcut("r", modifiers: .command)
+        .help(live ? "Stop (⌘R)" : "Record (⌘R)").accessibilityLabel(live ? "Stop recording" : meeting.duration > 0 ? "Resume recording" : "Record")
     }
     var editor: some View {
         // The box owns its text while you type. Feeding every keystroke back through the model dropped letters during a recording.
         TextEditor(text: $draft)
-            .font(.system(size: 15)).lineSpacing(6).scrollContentBackground(.hidden).scrollDisabled(true).focused($typing).frame(minHeight: 320).padding(.leading, -5)
-            .overlay(alignment: .topLeading) { if draft.isEmpty { Text("A few words are enough. The transcript has the rest.").font(.system(size: 15)).foregroundStyle(Look.soft.opacity(0.7)).allowsHitTesting(false) } }
+            .font(.system(size: 15.5)).lineSpacing(6).scrollContentBackground(.hidden).scrollDisabled(true).focused($typing).frame(minHeight: 320).padding(.leading, -5)
+            .overlay(alignment: .topLeading) { if draft.isEmpty { Text("Write notes…").font(.system(size: 15.5)).foregroundStyle(Look.soft.opacity(0.7)).allowsHitTesting(false) } }
             .onAppear { draft = meeting.notes }
             .onChange(of: draft) { _, t in if t != meeting.notes { let now = live ? app.elapsed : nil; app.edit(meeting.id) { $0.editNotes(t, now: now) } } }
             .onChange(of: meeting.notes) { _, t in if !typing, t != draft { draft = t } } // changed from outside, by an assistant
     }
 }
 
-/// Your words are dark with an orange edge; what was filled in is lighter, with the time it was said.
+/// Your words are in full ink; what was filled in is grey. Point at a line for the time it was said.
 struct BlockRow: View {
     @Environment(AppModel.self) var app
     let meeting: Meeting, block: Block, jump: (Double) -> Void
+    @State private var over = false
     var body: some View {
-        if block.kind == .heading { Text(block.text).font(.system(size: 16, weight: .bold)).padding(.top, 16).padding(.bottom, 2) } else {
+        if block.kind == .heading { Text(block.text).font(.system(size: 17, weight: .semibold)).padding(.top, 18).padding(.bottom, 2) } else {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 if block.kind == .task {
-                    Button { app.edit(meeting.id) { m in if let i = m.blocks.firstIndex(where: { $0.id == block.id }) { m.blocks[i].done.toggle() } } } label: { Image(systemName: block.done ? "checkmark.square.fill" : "square").foregroundStyle(Look.deep) }.buttonStyle(.plain).accessibilityLabel(block.done ? "Mark not done" : "Mark done")
-                } else { RoundedRectangle(cornerRadius: 1).fill(block.mine ? Look.flare : Look.hair).frame(width: block.mine ? 3 : 6, height: block.mine ? 13 : 2).frame(width: 8).alignmentGuide(.firstTextBaseline) { d in block.mine ? d[.bottom] - 1 : d[.bottom] + 4 } }
-                Text(block.text).font(.system(size: 14.5, weight: block.mine ? .semibold : .regular)).foregroundStyle(block.mine ? Look.ink : Look.ink.opacity(0.78)).strikethrough(block.done).textSelection(.enabled).lineSpacing(3)
+                    Button { app.edit(meeting.id) { m in if let i = m.blocks.firstIndex(where: { $0.id == block.id }) { m.blocks[i].done.toggle() } } } label: { Image(systemName: block.done ? "checkmark.circle.fill" : "circle").foregroundStyle(block.done ? Look.deep : Look.soft) }.buttonStyle(.plain).accessibilityLabel(block.done ? "Mark not done" : "Mark done")
+                } else { Text("•").foregroundStyle(block.mine ? Look.ink : Look.soft).frame(width: 10) }
+                Text(block.text).foregroundStyle(block.mine ? Look.ink : Look.soft).strikethrough(block.done).textSelection(.enabled).lineSpacing(4)
                 Spacer(minLength: 8)
-                if let t = block.at { Button(clock(t)) { jump(t) }.buttonStyle(.plain).font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(Look.deep).help("See where this was said") }
-            }.padding(.vertical, 3).padding(.leading, block.mine || block.kind == .task ? 0 : 14)
+                if let t = block.at { Button { jump(t) } label: { HStack(spacing: 4) { Image(systemName: "magnifyingglass"); Text(clock(t)).monospacedDigit() } }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(Look.soft).opacity(over ? 1 : 0.45).help("See where this was said") }
+            }.font(.system(size: 15)).padding(.vertical, 3).padding(.leading, block.mine || block.kind == .task ? 0 : 18).contentShape(Rectangle()).onHover { over = $0 }
         }
     }
 }
@@ -203,7 +265,10 @@ struct SidePanel: View {
         @Bindable var app = app
         VStack(spacing: 0) {
             Picker("", selection: $app.panel) { ForEach(AppModel.Panel.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 16).frame(height: 52)
-            if app.panel == .transcript { transcript } else { ask }
+            if app.panel == .transcript {
+                if let m = app.current, !m.levels.isEmpty { Ribbon(levels: m.levels, marks: Array(m.stamps.values), duration: m.duration, live: app.recordingID == m.id, focus: app.focusTime) { app.focusTime = $0 }.padding(.horizontal, 16) }
+                transcript
+            } else { ask }
         }.background(Look.shore)
     }
     var transcript: some View {
@@ -213,7 +278,7 @@ struct SidePanel: View {
                     let lines = app.current?.lines ?? [], near = app.focusTime.flatMap { t in lines.last { $0.start <= t + 0.5 }?.id ?? lines.first?.id }
                     ForEach(lines) { l in said(l.speaker.label, l.start, l.text, mine: l.speaker == .you, lit: l.id == near).id(l.id) }
                     if app.recordingID == app.selected { ForEach([Speaker.them, .you], id: \.self) { s in if let t = app.partial[s] { said(s.label, nil, t, mine: s == .you, lit: false).opacity(0.55) } } }
-                    if lines.isEmpty, app.partial.isEmpty { Text(app.recordingID == app.selected ? "Listening. Words appear here as people talk." : "Press Record and the conversation appears here, transcribed on this Mac.").font(.system(size: 13)).foregroundStyle(Look.soft) }
+                    if lines.isEmpty, app.partial.isEmpty { Text(app.recordingID == app.selected ? "Listening. Words appear here as people talk." : "Record, and the conversation appears here, transcribed on this Mac.").font(.system(size: 13)).foregroundStyle(Look.soft) }
                     Color.clear.frame(height: 1).id("end")
                 }.padding(16)
             }
@@ -243,7 +308,7 @@ struct SidePanel: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
             Toggle("Search all meetings", isOn: $app.askEverything).toggleStyle(.checkbox).font(.system(size: 12))
-            TextField("Ask a question", text: $question).textFieldStyle(.plain).font(.system(size: 13)).padding(.horizontal, 10).frame(height: 34).background(Look.page, in: RoundedRectangle(cornerRadius: 8))
+            TextField("Ask a question", text: $question).textFieldStyle(.plain).font(.system(size: 13)).padding(.horizontal, 10).frame(height: 34).background(Look.card, in: Capsule())
                 .onSubmit { let q = question.trimmingCharacters(in: .whitespaces); if !q.isEmpty, app.busy == nil { question = ""; app.ask(q) } }
         }.padding(16)
     }

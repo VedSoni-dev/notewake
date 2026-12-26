@@ -13,6 +13,7 @@ import SwiftUI
                     delegate.app = app
                     #if DEBUG
                     if let i = CommandLine.arguments.firstIndex(of: "--live") { return await Rehearsal.live(Double(CommandLine.arguments[i + 1]) ?? 30) }
+                    if let i = CommandLine.arguments.firstIndex(of: "--draw") { return await Rehearsal.redraw(CommandLine.arguments[i + 1]) }
                     if let i = CommandLine.arguments.firstIndex(of: "--rehearse") { return await Rehearsal.run(Array(CommandLine.arguments[(i + 1)...])) }
                     if ProcessInfo.processInfo.environment["PUBLIK_SELF_TEST"] == nil { open = true; return } // a source build for development has no app token
                     #endif

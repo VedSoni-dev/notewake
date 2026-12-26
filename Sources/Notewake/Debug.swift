@@ -20,6 +20,37 @@ import SwiftUI
         } catch { print("FAILED \(error.localizedDescription)") }
         exit(0)
     }
+    /// `Notewake --draw out/`: draws the newest saved meeting, with no recording or writing.
+    static func redraw(_ dir: String) async {
+        let model = AppModel()
+        if let m = model.meetings.first { model.selected = m.id; do {
+            try await draw(model, m, to: dir)
+            model.open(m); model.panelOpen = true; model.panel = .ask; model.ask("What do I owe people?")
+            while model.busy != nil { try await Task.sleep(for: .milliseconds(200)) }
+            try await shot(model, "asked", dark: false, to: dir)
+            model.panel = .transcript; model.showRaw = true; model.recordingID = m.id; model.elapsed = m.duration; model.partial[.them] = "And one more thing before we go"
+            try await shot(model, "live", dark: false, to: dir)
+            model.recordingID = nil; model.partial = [:]; model.query = "tubes"
+            try await shot(model, "search", dark: false, to: dir)
+            model.home(); model.panelOpen = false; model.new()
+            try await shot(model, "new", dark: false, to: dir)
+        } catch { print("FAILED \(error)") } }
+        exit(0)
+    }
+    static func shot(_ model: AppModel, _ name: String, dark: Bool, to dir: String) async throws {
+        let v = NSHostingView(rootView: MainView(gate: GateModel()).environment(model).frame(width: 1240, height: 780))
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1240, height: 780), styleMask: .borderless, backing: .buffered, defer: false)
+        win.appearance = NSAppearance(named: dark ? .darkAqua : .aqua); win.contentView = v; v.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(700)); v.layoutSubtreeIfNeeded()
+        let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r)
+        try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(dir)/\(name).png"))
+    }
+    static func draw(_ model: AppModel, _ m: Meeting, to dir: String) async throws {
+            for (name, dark, setup) in [("finished", false, {}), ("finished-dark", true, {}), ("panel", false, { model.panelOpen = true }), ("typed", false, { model.panelOpen = false; model.showRaw = true }), ("home", false, { model.selected = nil }), ("home-dark", true, {})] as [(String, Bool, () -> Void)] {
+                setup(); model.focusTime = m.blocks.first { $0.at != nil && !$0.mine }?.at
+                try await shot(model, name, dark: dark, to: dir)
+            }
+    }
     static func run(_ a: [String]) async {
         do {
             let model = AppModel(), names = model.terms(for: nil), en = Locale(identifier: "en_US"), t0 = Date()
@@ -36,15 +67,7 @@ import SwiftUI
             print("written in \(String(format: "%.1f", Date().timeIntervalSince(t1)))s\n\nTRANSCRIPT\n\(m.transcript)\n\nNOTES\n\(m.markdown)")
             print("\nASK\n" + (try await w.ask("What is still undecided?", about: [m])))
             try model.library.save(m); model.reload(); model.selected = m.id
-            for (name, dark, setup) in [("finished", false, {}), ("finished-dark", true, {}), ("typed", false, { model.showRaw = true }), ("home", false, { model.selected = nil })] as [(String, Bool, () -> Void)] {
-                setup(); model.focusTime = m.blocks.first { $0.at != nil && !$0.mine }?.at
-                let v = NSHostingView(rootView: MainView(gate: GateModel()).environment(model).frame(width: 1240, height: 780))
-                let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1240, height: 780), styleMask: .borderless, backing: .buffered, defer: false)
-                win.appearance = NSAppearance(named: dark ? .darkAqua : .aqua); win.contentView = v; v.layoutSubtreeIfNeeded()
-                try await Task.sleep(for: .milliseconds(700)); v.layoutSubtreeIfNeeded()
-                let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r)
-                try r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(a[3])/\(name).png"))
-            }
+            try await draw(model, m, to: a[3])
         } catch { print("FAILED \(error)") }
         exit(0)
     }
