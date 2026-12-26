@@ -123,6 +123,9 @@ struct Page: View {
     @Environment(AppModel.self) var app
     let meeting: Meeting
     @FocusState private var typing: Bool
+    @FocusState private var naming: Bool
+    @State private var draft = ""
+    @State private var name = ""
     var live: Bool { app.recordingID == meeting.id }
     var raw: Bool { meeting.blocks.isEmpty || app.showRaw }
     var body: some View {
@@ -144,7 +147,10 @@ struct Page: View {
             Rectangle().fill(Look.hair).frame(height: 1).padding(.top, 8)
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
-                    TextField("Name this meeting", text: Binding(get: { meeting.title }, set: { t in app.edit(meeting.id) { $0.title = t } })).textFieldStyle(.plain).font(.system(size: 26, weight: .bold)).fontWidth(.expanded)
+                    TextField("Name this meeting", text: $name).focused($naming).onAppear { name = meeting.title }
+                        .onChange(of: name) { _, t in if t != meeting.title { app.edit(meeting.id) { $0.title = t } } }
+                        .onChange(of: meeting.title) { _, t in if !naming, t != name { name = t } }
+                        .textFieldStyle(.plain).font(.system(size: 26, weight: .bold)).fontWidth(.expanded)
                     Text(meeting.created.formatted(date: .complete, time: .shortened) + (meeting.writtenBy != nil && !raw ? "  ·  finished by \(meeting.writtenBy!)" : "")).font(.system(size: 12)).foregroundStyle(Look.soft).padding(.bottom, 14)
                     if raw { editor } else { ForEach(meeting.blocks) { BlockRow(meeting: meeting, block: $0) { jump($0) } } }
                 }.frame(maxWidth: 640, alignment: .leading).padding(.horizontal, 40).padding(.vertical, 28).frame(maxWidth: .infinity)
@@ -162,9 +168,13 @@ struct Page: View {
         }.buttonStyle(Pill(tint: Look.flare, filled: live || meeting.duration == 0)).disabled(app.starting || app.stopping || (app.recordingID != nil && !live)).keyboardShortcut("r", modifiers: .command)
     }
     var editor: some View {
-        TextEditor(text: Binding(get: { meeting.notes }, set: { t in let now = live ? app.elapsed : nil; app.edit(meeting.id) { $0.editNotes(t, now: now) } }))
+        // The box owns its text while you type. Feeding every keystroke back through the model dropped letters during a recording.
+        TextEditor(text: $draft)
             .font(.system(size: 15)).lineSpacing(6).scrollContentBackground(.hidden).scrollDisabled(true).focused($typing).frame(minHeight: 320).padding(.leading, -5)
-            .overlay(alignment: .topLeading) { if meeting.notes.isEmpty { Text("A few words are enough. The transcript has the rest.").font(.system(size: 15)).foregroundStyle(Look.soft.opacity(0.7)).allowsHitTesting(false) } }
+            .overlay(alignment: .topLeading) { if draft.isEmpty { Text("A few words are enough. The transcript has the rest.").font(.system(size: 15)).foregroundStyle(Look.soft.opacity(0.7)).allowsHitTesting(false) } }
+            .onAppear { draft = meeting.notes }
+            .onChange(of: draft) { _, t in if t != meeting.notes { let now = live ? app.elapsed : nil; app.edit(meeting.id) { $0.editNotes(t, now: now) } } }
+            .onChange(of: meeting.notes) { _, t in if !typing, t != draft { draft = t } } // changed from outside, by an assistant
     }
 }
 

@@ -41,6 +41,18 @@ struct Echo: Engine { let name = "Echo"; let window: Int; let text: String; func
         let v = LocalEngine.vows(in: "[0:37] You: It stays here. I can send our security report tonight.\n[1:00] Them: I'll be honest, no.\n[1:02] Them: And I will tell support about the new date.\n[1:04] You: I will, will I?")
         #expect(v.map { "\($0.owner): \($0.action)" } == ["You: send our security report tonight", "Them: tell support about the new date"])
     }
+    @Test func onlyRealEchoesAreDropped() {
+        let them = Line(start: 52, speaker: .them, text: "I will."), order = Line(start: 53, speaker: .them, text: "I will order 200 tubes by Friday.")
+        let you = Line(start: 58, speaker: .you, text: "Yes, I will send you the sign text tomorrow.")
+        #expect(!them.echoes(you) && !order.echoes(you))
+        #expect(order.echoes(Line(start: 54, speaker: .you, text: "I will order 200 tubes Friday.")))
+    }
+    @Test func promisesKeepOwnerAndDeadline() {
+        let t = "[0:52] Them: I will order 200 tubes by Friday.\n[0:57] You: Yes, I will send you the sign text tomorrow."
+        let m = LocalEngine.merge([Promise(time: "0:52", owner: "I", action: "order 200 tubes")], with: LocalEngine.vows(in: t), transcript: t)
+        #expect(m.map { "\($0.owner): \($0.action)" } == ["Them: order 200 tubes by Friday", "You: send you the sign text tomorrow"])
+        #expect(LocalEngine.merge([Promise(time: "0:57", owner: "I", action: "call Omar")], with: [], transcript: t).first?.owner == "You")
+    }
     @Test func emptyAndRepeatedHeadings() {
         let b = Writer.parse("# A\n# B\n- one thing\n# C\n- two thing\n# b\n- three thing", typed: [], stamps: [:], length: 0)
         #expect(b.filter { $0.kind == .heading }.map(\.text) == ["C", "B"])

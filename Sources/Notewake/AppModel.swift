@@ -141,13 +141,9 @@ enum WriterChoice: String, CaseIterable, Identifiable {
         partial[who] = nil
         guard let m = meetings.first(where: { $0.id == id }) else { return }
         // On speakers the microphone also hears the other side: keep only the clean copy.
-        let w = Set(Library.words(text))
-        func echo(_ l: Line) -> Bool {
-            let o = Set(Library.words(l.text)); guard !w.isEmpty, !o.isEmpty else { return false }
-            return l.speaker != who && abs(l.start - at) < 8 && Double(w.intersection(o).count) / Double(min(w.count, o.count)) > 0.7
-        }
-        if who == .you, m.lines.contains(where: echo) { return }
-        edit(id) { if who == .them { $0.lines.removeAll(where: echo) }; $0.lines.append(Line(start: at, speaker: who, text: text)); $0.lines.sort { $0.start < $1.start } }
+        let new = Line(start: at, speaker: who, text: text)
+        if who == .you, m.lines.contains(where: { $0.echoes(new) }) { return }
+        edit(id) { if who == .them { $0.lines.removeAll { $0.echoes(new) } }; $0.lines.append(new); $0.lines.sort { $0.start < $1.start } }
     }
     func stop(then finish: Bool = true) {
         guard let id = recordingID, let r = recorder, !stopping else { return }

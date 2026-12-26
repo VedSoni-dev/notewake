@@ -70,10 +70,7 @@ extension LocalEngine {
         }
         let who = LanguageModelSession(instructions: "Find what people in this transcript said they will do: \"I will\", \"I can\", \"let me\", or yes to a request. Not plans for the whole group and not things already done. If the plan changed, use the final version. \(base)")
         var promises = (try? await who.respond(to: text, generating: Promises.self, options: calm).content.list) ?? []
-        // Saying "I will" out loud always counts, whether or not the model noticed.
-        for v in LocalEngine.vows(in: text) where !promises.contains(where: { p in
-            let a = Set(Library.words(p.action)), b = Set(Library.words(v.action)); return !a.isEmpty && Double(a.intersection(b).count) / Double(max(1, min(a.count, b.count))) >= 0.5
-        }) { promises.append(v) }
+        promises = LocalEngine.merge(promises, with: LocalEngine.vows(in: text), transcript: text)
         promises.sort { (seconds($0.time) ?? 0) < (seconds($1.time) ?? 0) }
         // Plans move during a meeting. Anything with a day or a time is checked against what was said next.
         for i in promises.indices where LocalEngine.dated(promises[i].action) {
@@ -86,6 +83,23 @@ extension LocalEngine {
             + promises.map { "! [\($0.time)] \($0.owner): \($0.action)" }).joined(separator: "\n")
     }
     static let turns = ["actually", "wait", "instead", "move", "moves", "change", "changed", "rather", "scratch", "sorry", "cancel", "push", "reschedule"]
+    /// Saying "I will" out loud always counts, whether or not the model noticed. The spoken version wins when it has the deadline.
+    static func merge(_ found: [Promise], with vows: [Promise], transcript: String) -> [Promise] {
+        let lines = transcript.components(separatedBy: "\n").compactMap { l -> (Double, String)? in
+            let (t, r) = Writer.stamp(l); guard let t, let c = r.range(of: ": ") else { return nil }; return (t, String(r[..<c.lowerBound]))
+        }
+        var out = found
+        for i in out.indices where ["i", "me", "we", "speaker", ""].contains(out[i].owner.lowercased().trimmingCharacters(in: .whitespaces)) {
+            if let t = seconds(out[i].time), let l = lines.min(by: { abs($0.0 - t) < abs($1.0 - t) }) { out[i].owner = l.1 }
+        }
+        for v in vows {
+            let b = Set(Library.words(v.action))
+            if let i = out.firstIndex(where: { p in let a = Set(Library.words(p.action)); return !a.isEmpty && !b.isEmpty && Double(a.intersection(b).count) / Double(min(a.count, b.count)) >= 0.5 }) {
+                if (dated(v.action) && !dated(out[i].action)) || v.action.count > out[i].action.count + 12 { out[i] = v }
+            } else { out.append(v) }
+        }
+        return out
+    }
     /// "[0:37] You: I can send our security report tonight." gives You: send our security report tonight.
     static func vows(in transcript: String) -> [Promise] {
         transcript.components(separatedBy: "\n").compactMap { line in

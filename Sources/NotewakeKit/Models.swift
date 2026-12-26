@@ -16,6 +16,16 @@ public struct Line: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
+extension Line {
+    /// The same words picked up by the other lane a moment apart. Short replies ("I will.") are never judged: too little to go on.
+    public func echoes(_ o: Line) -> Bool {
+        func bag(_ s: String) -> Set<String> { Set(s.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }) }
+        let a = bag(text), b = bag(o.text)
+        guard speaker != o.speaker, abs(start - o.start) < 8, min(a.count, b.count) >= 4 else { return false }
+        return Double(a.intersection(b).count) / Double(max(a.count, b.count)) > 0.65
+    }
+}
+
 /// One row of finished notes. `mine` rows are the person's own words, never rewritten.
 public struct Block: Codable, Identifiable, Hashable, Sendable {
     public enum Kind: String, Codable, Sendable { case heading, point, task }
