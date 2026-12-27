@@ -189,3 +189,24 @@ progress::-webkit-progress-value { background: var(--deep); transition: width .2
 #gate div div { display: flex; gap: 8px; }
 .offer { width: auto; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .spin { animation-duration: 2.4s; } }
+
+/* Chat, people, recipes, about me */
+.home > div { padding-bottom: 130px; }
+header.sub { padding: 30px 0 4px 10px; } header.sub h2 { flex: 1; font-size: 15px; font-weight: 600; }
+.home h2 { font-size: 12.5px; font-weight: 500; }
+#todo h2, #rows-of h2 { color: var(--soft); padding: 26px 0 6px 10px; } #todo .line { padding-left: 10px; }
+.row .face { border-radius: 17px; font: 500 12px/1 inherit; font-style: normal; }
+.row small { display: block; } .row > small { flex: none; } .row .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-top: 2px; font-size: 12.5px; }
+#talked .answer { padding-bottom: 26px; } #talked .answer h3, #talked .answer p { font-size: 14.5px; }
+.take { display: flex; gap: 14px; padding-top: 6px; font-size: 11.5px; font-weight: 500; color: var(--soft); } .take button:hover { color: var(--ink); }
+#slash { width: 100%; max-width: 600px; max-height: 250px; overflow-y: auto; padding: 6px; background: var(--card); border: 1px solid var(--hair); border-radius: 16px; box-shadow: 0 5px 18px var(--shade); }
+#slash button { display: flex; gap: 10px; width: 100%; padding: 7px 10px; border-radius: 9px; } #slash button:hover, #slash button:focus-visible { background: var(--wash); }
+#slash b { font-weight: 500; flex: none; } #slash span { color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #slash p { padding: 8px 10px; }
+button.chip:hover { background: var(--wash); }
+.brief { background: var(--card); border: 1px solid var(--hair); border-radius: 16px; padding: 16px; margin-bottom: 18px; display: flex; flex-direction: column; gap: 9px; }
+.brief header { display: flex; align-items: center; gap: 8px; } .brief b { font-weight: 600; } .brief p { white-space: pre-wrap; font-size: 13.5px; line-height: 1.6; }
+.brief > button { display: flex; align-items: center; gap: 7px; font-size: 12px; } .brief > button:hover { color: var(--ink); } .brief > button svg { width: 13px; height: 13px; }
+.paper { width: 100%; min-height: 420px; field-sizing: content; margin-top: 18px; padding: 16px; border: 1px solid var(--hair); border-radius: 16px; background: var(--card); resize: none; outline: none; font-size: 14.5px; line-height: 1.6; user-select: text; }
+.tall { height: 130px; border-radius: 12px; padding: 10px 12px; resize: vertical; line-height: 1.5; } .tall.big { height: 240px; } .hook { max-width: 560px; margin: 6px 0; background: var(--shore); border-radius: 7px; } dialog .field { background: var(--shore); }
+.end:has(.gap) { justify-content: flex-start; }
+#call { position: fixed; z-index: 4; top: 18px; right: 18px; display: flex; align-items: center; gap: 14px; padding: 13px 14px; background: var(--card); border: 1px solid var(--hair); border-radius: 16px; box-shadow: 0 8px 24px var(--shade); } #call b { display: block; font-weight: 600; } #call .icon { color: var(--soft); }

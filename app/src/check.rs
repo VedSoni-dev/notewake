@@ -1,7 +1,7 @@
 //! Checks from a terminal, with no window. Results go to stdout; on Windows pipe them (`| more`) to see them, because this is a windowed program.
 use crate::{ear, engine, models_dir, recorder, terms, Settings};
 use notewake_kit::engines::Cancel;
-use notewake_kit::{clock, fetch, Library, Line, Meeting, Speaker, Template, Writer};
+use notewake_kit::{clock, fetch, Library, Line, Meeting, Speaker, Writer};
 use std::path::Path;
 use std::time::Instant;
 
@@ -51,7 +51,7 @@ fn rehearse(you: &str, them: &str, notes: &str, writer: &str, shape: &str, names
     println!("\nTRANSCRIPT\n{}", m.transcript());
     if writer != "none" {
         let t1 = Instant::now(); let engine = engine(&s, never).map_err(e)?; let w = Writer { engine: &*engine, names: terms(names, Some(&m)) };
-        m.blocks = w.finish(&m, Template::named(shape), &|_| {}).map_err(e)?; m.title = w.title(&m).map_err(e)?; m.written_by = Some(engine.name());
+        m.blocks = w.finish(&m, &notewake_kit::Library::default().shape(shape).guide, &|_| {}).map_err(e)?; m.title = w.title(&m).map_err(e)?; m.written_by = Some(engine.name());
         println!("\nwritten in {:.1}s\n\nNOTES\n{}\n\nASK\n{}", t1.elapsed().as_secs_f32(), m.markdown(), w.ask("What is still undecided?", &[m.clone()]).map_err(e)?);
     }
     lib.save(&m).map_err(|e| e.to_string())?; println!("\nsaved {}", m.id); Ok(())

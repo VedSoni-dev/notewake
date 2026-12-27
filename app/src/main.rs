@@ -9,7 +9,8 @@ mod recorder;
 pub use notewake_kit::engines::quiet;
 use notewake_kit::engines::{self, Cancel, CommandEngine, HttpEngine, OllamaEngine, Tool};
 use notewake_kit::store::Store;
-use notewake_kit::{fetch, library, writer, Engine, Fail, Library, Meeting, Speaker, Template, Writer};
+use notewake_kit::{fetch, library, writer, Engine, Fail, Library, Meeting, Speaker, Writer};
+use notewake_kit::extras::{self, Recipe, Shape};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -23,7 +24,9 @@ use tauri_plugin_dialog::DialogExt;
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
     /// Empty until the person has picked who writes: nothing is sent anywhere before that.
-    pub writer: String, pub shape: String, pub language: String, pub microphone: String, pub names: String, pub speech: String, pub ollama: String,
+    pub writer: String, pub shape: String, pub language: String, pub microphone: String, pub names: String, pub speech: String, pub ollama: String, pub hook: String,
+    /// Offer to take notes when another app starts using the microphone. On unless turned off.
+    pub ignore_calls: bool,
 }
 impl Settings {
     fn file(l: &Library) -> PathBuf { l.root.join("settings.json") }
@@ -76,7 +79,7 @@ impl App {
 /// Names from Settings, plus capitalised words in this meeting's title and typed notes.
 pub fn terms(own: &str, m: Option<&Meeting>) -> Vec<String> {
     let mut out: Vec<String> = own.split([',', '\n']).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
-    if let Some(m) = m { out.extend(format!("{} {}", m.title, m.notes).split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() > 2 && w.starts_with(char::is_uppercase)).map(String::from)); }
+    if let Some(m) = m { out.extend(format!("{} {} {}", m.title, m.notes, m.attendees().iter().map(|p| p.name.clone()).collect::<Vec<_>>().join(" ")).split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() > 2 && w.starts_with(char::is_uppercase)).map(String::from)); }
     let mut seen = std::collections::HashSet::new(); out.retain(|s| seen.insert(s.clone())); out.truncate(100); out
 }
 pub fn engine(s: &Settings, cancel: Cancel) -> Result<Box<dyn Engine>, Fail> {
@@ -121,11 +124,11 @@ fn fail(app: &AppHandle, e: Fail) {
 // ---- reading ----
 #[tauri::command] fn boot(s: State<App>) -> Value {
     let live = s.live.lock().unwrap().as_ref().map(|l| json!({ "id": l.id, "elapsed": l.elapsed() }));
-    json!({ "open": s.open.load(Ordering::SeqCst), "gate": *s.gate.lock().unwrap(), "live": live, "version": env!("CARGO_PKG_VERSION"), "templates": Template::ALL.map(|t| t.1), "windows": cfg!(windows) })
+    json!({ "open": s.open.load(Ordering::SeqCst), "gate": *s.gate.lock().unwrap(), "live": live, "version": env!("CARGO_PKG_VERSION"), "windows": cfg!(windows) })
 }
 #[tauri::command] fn rows(s: State<App>, query: String) -> Value {
     let st = s.store();
-    let row = |m: &Meeting| json!({ "id": m.id, "title": m.display_title(), "created": notewake_kit::iso(&m.created), "duration": m.duration, "folder": m.folder, "finished": !m.blocks.is_empty() });
+    let row = |m: &Meeting| json!({ "id": m.id, "title": m.display_title(), "created": notewake_kit::iso(&m.created), "duration": m.duration, "folder": m.folder, "people": m.attendees().iter().map(notewake_kit::Person::json).collect::<Vec<_>>(), "finished": !m.blocks.is_empty() });
     let list: Vec<Value> = if query.trim().is_empty() { st.meetings.iter().map(row).collect() } else { library::rank(&query, &st.meetings, 50).iter().map(|h| row(h.meeting)).collect() };
     json!({ "rows": list, "folders": st.folders(), "total": st.meetings.len() })
 }
@@ -223,7 +226,7 @@ fn finish_recording(app: &AppHandle) -> Res<Option<String>> {
 #[tauri::command(async)] fn write(app: AppHandle, s: State<App>, id: String) -> Res {
     let set = s.settings.lock().unwrap().clone();
     if set.writer.is_empty() { let _ = app.emit("need-writer", &id); return Ok(()); }
-    let m = s.meeting(&id)?; let names = s.names(Some(&m));
+    let m = s.meeting(&id)?; let names = s.names(Some(&m)); let guide = s.store().library.shape(&set.shape).guide;
     let label = format!("Finishing your notes with {}", writer_label(&set.writer));
     let cancel = s.begin(&app, label.clone())?;
     std::thread::spawn(move || {
@@ -231,7 +234,7 @@ fn finish_recording(app: &AppHandle) -> Res<Option<String>> {
         let r = (|| {
             let e = engine(&set, cancel.clone())?;
             let w = Writer { engine: &*e, names };
-            let blocks = w.finish(&m, Template::named(&set.shape), &|p| { let _ = app.emit("busy", json!({ "label": label, "progress": p })); })?;
+            let blocks = w.finish(&m, &guide, &|p| { let _ = app.emit("busy", json!({ "label": label, "progress": p })); })?;
             let title = if m.title.trim().is_empty() { match w.title(&m) { Err(Fail::Cancelled) => return Err(Fail::Cancelled), t => t.unwrap_or_default() } } else { m.title.clone() };
             if cancel.load(Ordering::SeqCst) { return Err(Fail::Cancelled); }
             Ok((blocks, title, e.name()))
@@ -249,24 +252,106 @@ fn finish_recording(app: &AppHandle) -> Res<Option<String>> {
     Ok(())
 }
 fn writer_label(w: &str) -> &str { match w { "claude" => "Claude", "codex" => "Codex", "ollama" => "this PC", w => w } }
-#[tauri::command(async)] fn ask(app: AppHandle, s: State<App>, question: String, id: Option<String>) -> Res<Option<String>> {
-    let set = s.settings.lock().unwrap().clone();
-    let pool: Vec<Meeting> = {
+/// A question, or a recipe by name. `id` keeps it to one meeting; otherwise `folder` and `person` narrow it.
+#[tauri::command(async)] fn ask(app: AppHandle, s: State<App>, question: String, id: Option<String>, recipe: Option<String>, folder: Option<String>, person: Option<String>, earlier: Vec<(String, String)>) -> Res<Option<String>> {
+    let (pool, prompt, me) = {
         let st = s.store();
-        match &id {
-            Some(id) => st.get(id).cloned().into_iter().collect(),
-            None => { if let Some(known) = writer::owed(&question, &st.meetings) { return Ok(Some(known)); } library::rank(&question, &st.meetings, 4).iter().map(|h| h.meeting.clone()).collect() }
+        let base: Vec<Meeting> = st.meetings.iter().filter(|m| match &id { Some(id) => &m.id == id, None => folder.as_ref().is_none_or(|f| m.folder.as_ref() == Some(f)) && person.as_ref().is_none_or(|p| m.has(p)) }).cloned().collect();
+        let prompt = recipe.as_ref().and_then(|n| st.library.recipes().into_iter().find(|r| &r.name == n)).map(|r| r.prompt);
+        if prompt.is_none() { if let Some(known) = writer::owed(&question, &base) { return Ok(Some(known)); } }
+        let mut pool = base;
+        if id.is_none() {
+            let ranked: Vec<Meeting> = if prompt.is_none() { library::rank(&question, &pool, 6).iter().map(|h| h.meeting.clone()).collect() } else { vec![] };
+            if ranked.is_empty() { pool.retain(|m| !m.lines.is_empty() || !m.notes.is_empty()); pool.truncate(12); } else { pool = ranked; }
         }
+        (pool, prompt, st.library.about())
     };
-    if pool.is_empty() { return Ok(Some("None of your meetings mention that.".into())); }
-    if let Some(known) = writer::owed(&question, &pool) { return Ok(Some(known)); }
-    if set.writer.is_empty() { let _ = app.emit("need-writer", ""); return Ok(None); }
-    let cancel = s.begin(&app, if pool.len() == 1 { "Reading this meeting".to_string() } else { format!("Reading {} meetings", pool.len()) })?;
-    let r = engine(&set, cancel).and_then(|e| Writer::new(&*e).ask(&question, &pool));
-    s.done(&app);
-    match r { Ok(a) => Ok(Some(a)), Err(e) => { fail(&app, e); Ok(None) } }
+    if pool.is_empty() { return Ok(Some("There are no meetings here yet.".into())); }
+    let label = if prompt.is_some() { format!("Working on {question}") } else if pool.len() == 1 { "Reading this meeting".into() } else { "Reading your meetings".into() };
+    job(&app, &s, &label, |w| match &prompt {
+        Some(p) => w.run(p, &pool, &me, &[]),
+        None if id.is_some() && earlier.is_empty() => w.ask(&question, &pool),
+        None => w.run(&format!("Answer this in at most five short sentences or bullets, and name the meeting: {question}"), &pool, &me, &earlier),
+    })
 }
 #[tauri::command] fn cancel(s: State<App>) { if let Some((_, c)) = &*s.work.lock().unwrap() { c.store(true, Ordering::SeqCst); } }
+
+// ---- recipes, people and the profile ----
+fn oops(e: impl std::fmt::Display) -> String { e.to_string() }
+#[tauri::command] fn extras_list(s: State<App>) -> Value {
+    let l = s.store().library.clone(); let own = l.own();
+    json!({ "recipes": l.recipes(), "shapes": l.shapes(), "own": { "recipes": own.recipes.iter().map(|r| &r.name).collect::<Vec<_>>(), "shapes": own.shapes.iter().map(|r| &r.name).collect::<Vec<_>>() }, "about": l.about() })
+}
+#[tauri::command] fn save_extra(s: State<App>, recipe: bool, was: Option<String>, name: String, text: String, many: bool) -> Res {
+    let l = s.store().library.clone(); let mut o = l.own(); let (name, text) = (name.trim().to_string(), text.trim().to_string());
+    if name.is_empty() || text.is_empty() { return Err("Give it a name and say what it should do.".into()); }
+    let old = |n: &str| Some(n) == was.as_deref() || n == name;
+    if recipe { o.recipes.retain(|r| !old(&r.name)); o.recipes.insert(0, Recipe { name: name.clone(), prompt: text, many }); } else { o.shapes.retain(|r| !old(&r.name)); o.shapes.insert(0, Shape { name: name.clone(), guide: text }); }
+    l.save_own(&o)
+}
+#[tauri::command] fn remove_extra(s: State<App>, recipe: bool, name: String) -> Res {
+    let l = s.store().library.clone(); let mut o = l.own(); if recipe { o.recipes.retain(|r| r.name != name) } else { o.shapes.retain(|r| r.name != name) } l.save_own(&o)
+}
+#[tauri::command] fn save_about(s: State<App>, text: String) -> Res { s.store().library.save_about(&text) }
+#[tauri::command] fn set_people(app: AppHandle, s: State<App>, id: String, text: String) { let l = notewake_kit::Person::list(&text); s.store().edit(&id, |m| m.people = Some(l).filter(|l| !l.is_empty())); changed(&app, Some(&id)); }
+/// What is still to do from meetings with one person or company.
+#[tauri::command] fn open_tasks(s: State<App>, person: String) -> Value {
+    s.store().meetings.iter().filter(|m| m.has(&person)).flat_map(|m| m.blocks.iter().filter(|b| b.kind == notewake_kit::Kind::Task && !b.done).map(|b| json!({ "meeting": m.id, "block": b })).collect::<Vec<_>>()).collect()
+}
+fn past(s: &App, id: &str) -> Res<(Meeting, Vec<Meeting>)> { let m = s.meeting(id)?; let e = extras::earlier(&m, &s.store().meetings); Ok((m, e)) }
+#[tauri::command] fn earlier(s: State<App>, id: String) -> Res<Value> { Ok(past(&s, &id)?.1.iter().map(|m| json!({ "id": m.id, "title": m.display_title(), "created": notewake_kit::iso(&m.created) })).collect()) }
+/// Runs one writing job with the chosen writer. None when it was cancelled, or there is no writer yet.
+fn job(app: &AppHandle, s: &App, label: &str, go: impl FnOnce(&Writer) -> Result<String, Fail>) -> Res<Option<String>> {
+    let set = s.settings.lock().unwrap().clone(); if set.writer.is_empty() { let _ = app.emit("need-writer", ""); return Ok(None); }
+    let cancel = s.begin(app, label)?; let r = engine(&set, cancel.clone()).and_then(|e| go(&Writer::new(&*e))); s.done(app);
+    if cancel.load(Ordering::SeqCst) { return Ok(None); }
+    match r { Ok(a) => Ok(Some(a)), Err(e) => { fail(app, e); Ok(None) } }
+}
+#[tauri::command(async)] fn prepare(app: AppHandle, s: State<App>, id: String) -> Res {
+    let (m, e) = past(&s, &id)?; if e.is_empty() { return Ok(()); }
+    if let Some(t) = job(&app, &s, "Getting you ready", |w| w.brief(&m, &e))? { s.store().edit(&id, |m| m.brief = Some(t)); changed(&app, Some(&id)); } Ok(())
+}
+#[tauri::command(async)] fn write_about(app: AppHandle, s: State<App>) -> Res<Option<String>> {
+    let (pool, now) = { let st = s.store(); (st.meetings.iter().filter(|m| !m.lines.is_empty() || !m.notes.is_empty()).take(20).cloned().collect::<Vec<_>>(), st.library.about()) };
+    if pool.is_empty() { return Ok(None); }
+    let t = job(&app, &s, "Reading your meetings", |w| w.portrait(&pool, &now))?; if let Some(t) = &t { s.store().library.save_about(t)?; } Ok(t)
+}
+#[tauri::command(async)] fn paste(app: AppHandle, s: State<App>, title: String, text: String) -> Res<String> {
+    let l = extras::lines_from(&text); if l.is_empty() { return Err("There is no text to read there.".into()); }
+    let id = { let mut st = s.store(); let id = st.create(title.trim())?; st.edit(&id, |m| { m.duration = l.last().unwrap().start + 5.0; m.lines = l; }); st.flush(&id)?; id };
+    changed(&app, Some(&id)); write(app.clone(), s, id.clone())?; Ok(id)
+}
+#[tauri::command(async)] fn send_out(app: AppHandle, s: State<App>, id: String) -> Res {
+    let m = s.meeting(&id)?; let hook = s.settings.lock().unwrap().hook.clone(); let c = s.begin(&app, "Sending")?;
+    let r = extras::send_hook(&hook, &m, &c); s.done(&app); r.map_err(oops)
+}
+#[tauri::command(async)] fn export_all(app: AppHandle, s: State<App>) -> Res {
+    let Some(p) = app.dialog().file().set_file_name("Notewake.csv").add_filter("Spreadsheet", &["csv"]).blocking_save_file() else { return Ok(()) };
+    let text = extras::csv(&s.store().meetings); std::fs::write(p.into_path().map_err(oops)?, text).map_err(|e| format!("Could not save the file: {e}"))
+}
+/// Opens a draft in the mail app. Only ever a mailto address built here.
+#[tauri::command(async)] fn mail(s: State<App>, id: Option<String>, text: String) -> Res {
+    let to = id.and_then(|i| s.meeting(&i).ok()).map(|m| m.attendees()).unwrap_or_default(); let link = extras::mail_link(&text, &to).ok_or("That is not an email.")?;
+    let mut c = if cfg!(windows) { let mut c = quiet("rundll32"); c.arg("url.dll,FileProtocolHandler"); c } else { quiet("open") };
+    c.arg(link).spawn().map(|_| ()).map_err(oops)
+}
+/// Windows keeps a list of apps using the microphone, with an end time of zero while one still is. This reads that list and never any sound.
+#[cfg(windows)] fn mic_in_use() -> bool {
+    let out = quiet("reg").args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone", "/s", "/v", "LastUsedTimeStop"]).output();
+    in_use(&out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default())
+}
+#[cfg(not(windows))] fn mic_in_use() -> bool { false }
+#[cfg_attr(not(windows), allow(dead_code))] fn in_use(listing: &str) -> bool {
+    let mut who = "";
+    for l in listing.lines() { let t = l.trim(); if t.starts_with("HKEY") { who = t; } else if t.starts_with("LastUsedTimeStop") && t.split_whitespace().last() == Some("0x0") && !who.to_lowercase().contains("notewake") { return true; } }
+    false
+}
+#[cfg(test)] mod tests {
+    #[test] fn microphone_list() {
+        let l = |app: &str, end: &str| format!("\r\nHKEY_CURRENT_USER\\Software\\X\\microphone\\NonPackaged\\{app}\r\n    LastUsedTimeStop    REG_QWORD    {end}\r\n");
+        assert!(super::in_use(&l("C:#Zoom.exe", "0x0"))); assert!(!super::in_use(&l("C:#Zoom.exe", "0x1dc5a"))); assert!(!super::in_use(&l("C:#Notewake.exe", "0x0"))); assert!(!super::in_use(""));
+    }
+}
 
 // ---- settings ----
 #[tauri::command] fn settings(s: State<App>) -> Value {
@@ -337,7 +422,8 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(state)
         .invoke_handler(tauri::generate_handler![boot, rows, meeting, markdown, create, edit_notes, set_title, set_folder, toggle_task, remove, export, record, stop, stop_and_close, import, microphones,
-            write, ask, cancel, settings, writers, save_settings, download, remove_model, connect, reveal, press])
+            write, ask, cancel, settings, writers, save_settings, download, remove_model, connect, reveal, press,
+            extras_list, save_extra, remove_extra, save_about, write_about, set_people, open_tasks, earlier, prepare, paste, send_out, export_all, mail])
         .setup(move |app| {
             let w = WebviewWindowBuilder::new(app, "main", WebviewUrl::default()).title("Notewake").inner_size(1240.0, 780.0).min_inner_size(900.0, 560.0).center()
                 .on_navigation(|u| matches!(u.scheme(), "tauri" | "about") || u.host_str() == Some("tauri.localhost")).build()?;
@@ -378,6 +464,19 @@ fn main() {
                         if s.store().reload() { changed(&handle, None); }
                     }
                     let r = s.store().flush_rested(Duration::from_millis(350)); if let Err(e) = r { problem(&handle, e); }
+                }
+            });
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let mut was = None;
+                loop {
+                    let s = handle.state::<App>();
+                    if !s.settings.lock().unwrap().ignore_calls && s.live.lock().unwrap().is_none() && !s.starting.load(Ordering::SeqCst) && !s.stopping.load(Ordering::SeqCst) {
+                        let now = mic_in_use(); let ours = s.live.lock().unwrap().is_some() || s.starting.load(Ordering::SeqCst);
+                        if now && was == Some(false) && !ours { let _ = handle.emit("call", ()); if let Some(w) = handle.get_webview_window("main") { let _ = w.request_user_attention(Some(tauri::UserAttentionType::Informational)); } }
+                        was = Some(now);
+                    } else { was = None; }
+                    std::thread::sleep(Duration::from_secs(4));
                 }
             });
             Ok(())
