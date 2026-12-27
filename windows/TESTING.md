@@ -3,14 +3,14 @@
 Needs Windows 10 (1903 or later) or 11, x64, about 1 GB free. Use headphones for the main test. Note what fails and send `%LOCALAPPDATA%\com.vedsoni.notewake\crash.txt` if it exists. Write down the Windows version.
 
 ## 1. Install
-- [ ] Run `Notewake-1.0.0-windows-x64-setup.exe`. It is not signed, so SmartScreen warns: More info, Run anyway. No administrator prompt should appear.
+- [ ] Run `Notewake-1.1.0-windows-x64-setup.exe`. It is not signed, so SmartScreen warns: More info, Run anyway. No administrator prompt should appear.
 - [ ] It opens from the Start menu, with the right icon in the taskbar. On Windows 11 the title bar matches the sidebar.
 - [ ] The zip also works: unpack it, run `Notewake.exe` from its folder. (It needs the WebView2 runtime. Windows 11 has it; the installer adds it on Windows 10.)
 
 ## 2. publik
 - [ ] In PowerShell, in the zip's folder:
   `$env:PUBLIK_SELF_TEST=1; .\Notewake.exe | Out-String; Remove-Item Env:PUBLIK_SELF_TEST`
-  prints `publik self-test: ok notewake 1.0.0`. The pipe matters: a windowed program prints nothing without it.
+  prints `publik self-test: ok notewake 1.1.0`. The pipe matters: a windowed program prints nothing without it.
 - [ ] Open the app. "Sign in with publik" opens a window inside the app, never the browser. After signing in, the app opens.
 - [ ] No black console window flashes at any point, here or later.
 
@@ -37,11 +37,20 @@ Needs Windows 10 (1903 or later) or 11, x64, about 1 GB free. Use headphones for
 - [ ] Dark mode, and 150% display scaling.
 - [ ] Quit and reopen: everything is still there.
 
-## 6. MCP
-- [ ] Settings, Connect next to Claude Code. In a new Claude session ask "list my Notewake meetings", then "rewrite the notes of the last one and save them". The open app shows them within two seconds.
-- [ ] By hand: `'{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | & "$env:LOCALAPPDATA\Notewake\notewake-mcp.exe"` lists five tools.
+## 6. New in 1.1
+- [ ] Open a meeting, press Add people, add `Ana <ana@northwind.com>`. Ana shows under People, Northwind under Companies.
+- [ ] Type `/` in the question box, run Follow-up email, press Open in mail. Your mail app opens with the draft, addressed to Ana.
+- [ ] Chat: run Weekly recap, then ask something about the answer.
+- [ ] About me: write it from your meetings, change a line, reopen the app. The change is still there.
+- [ ] New note, add the same person, press Prepare me.
+- [ ] With Notewake open and not recording, join a call. Within a few seconds "In a call?" appears and the taskbar button flashes. No black window flashes.
+- [ ] Import, Paste a transcript. Settings, Export everything as a spreadsheet, and open it in Excel.
 
-## 7. Files
+## 7. MCP
+- [ ] Settings, Connect next to Claude Code. In a new Claude session ask "list my Notewake meetings", then "rewrite the notes of the last one and save them". The open app shows them within two seconds.
+- [ ] By hand: `'{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | & "$env:LOCALAPPDATA\Notewake\notewake-mcp.exe"` lists 13 tools.
+
+## 8. Files
 - [ ] `%APPDATA%\Notewake\meetings` holds JSON only. No audio file exists there or in `%TEMP%`.
 - [ ] Copy one of these files to a Mac's `~/Library/Application Support/Notewake/meetings`. The Mac app opens it.
 - [ ] Uninstall from Windows Settings. The meetings folder stays.

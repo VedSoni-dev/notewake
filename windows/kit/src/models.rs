@@ -15,6 +15,12 @@ impl Speaker { pub fn label(self) -> &'static str { if self == Speaker::You { "Y
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Line { pub id: String, pub speaker: Speaker, pub start: f64, pub text: String }
 impl Line {
+    /// "Them: hello", or "Ana: hello" when a pasted transcript said who it was.
+    pub fn spoken(&self) -> String {
+        static R: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+        let named = self.speaker == Speaker::Them && R.get_or_init(|| regex::Regex::new(r"^\p{L}[\p{L}\p{M}'’. \-]{0,39}: ").unwrap()).is_match(&self.text);
+        if named { self.text.clone() } else { format!("{}: {}", self.speaker.label(), self.text) }
+    }
     pub fn new(start: f64, speaker: Speaker, text: impl Into<String>) -> Self { Line { id: new_id(), speaker, start, text: text.into() } }
     /// The same words picked up by the other lane a moment apart. Short replies ("I will.") are never judged: too little to go on.
     pub fn echoes(&self, o: &Line) -> bool {
@@ -59,6 +65,8 @@ pub fn iso(d: &DateTime<Utc>) -> String { d.format("%Y-%m-%dT%H:%M:%SZ").to_stri
 #[serde(rename_all = "camelCase")]
 pub struct Meeting {
     pub blocks: Vec<Block>,
+    /// What to know before walking in.
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub brief: Option<String>,
     #[serde(with = "whole_seconds")] pub created: DateTime<Utc>,
     pub duration: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub folder: Option<String>,
@@ -67,6 +75,8 @@ pub struct Meeting {
     pub levels: Vec<f32>,
     pub lines: Vec<Line>,
     pub notes: String,
+    /// Who was there: "Name <email>", an email or a name.
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub people: Option<Vec<String>>,
     /// When each typed line was started, keyed by the line's text.
     pub stamps: BTreeMap<String, f64>,
     pub title: String,
@@ -75,13 +85,13 @@ pub struct Meeting {
 impl Default for Meeting { fn default() -> Self { Meeting::new("") } }
 impl Meeting {
     pub fn new(title: &str) -> Self {
-        Meeting { blocks: vec![], created: Utc::now().trunc_subsecs(0), duration: 0.0, folder: None, id: new_id(), levels: vec![], lines: vec![],
+        Meeting { blocks: vec![], brief: None, people: None, created: Utc::now().trunc_subsecs(0), duration: 0.0, folder: None, id: new_id(), levels: vec![], lines: vec![],
             notes: String::new(), stamps: BTreeMap::new(), title: title.into(), written_by: None }
     }
     pub fn display_title(&self) -> &str { if self.title.trim().is_empty() { "Untitled meeting" } else { &self.title } }
     pub fn sorted_lines(&self) -> Vec<&Line> { let mut l: Vec<&Line> = self.lines.iter().collect(); l.sort_by(|a, b| a.start.total_cmp(&b.start)); l }
     pub fn transcript(&self) -> String {
-        self.sorted_lines().iter().map(|l| format!("[{}] {}: {}", clock(l.start), l.speaker.label(), l.text)).collect::<Vec<_>>().join("\n")
+        self.sorted_lines().iter().map(|l| format!("[{}] {}", clock(l.start), l.spoken())).collect::<Vec<_>>().join("\n")
     }
     /// The last moment anything is known about.
     pub fn end(&self) -> f64 { self.lines.iter().map(|l| l.start).fold(self.duration, f64::max) }

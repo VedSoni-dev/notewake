@@ -7,7 +7,7 @@ Type a few words in a meeting. Notewake transcribes the rest on your PC and fini
 **Test build.** It has not run on a real Windows PC yet. See [TESTING.md](TESTING.md).
 
 ## How it is built
-- `kit/`: the Mac app's NotewakeKit in Rust: notes format, spoken promises, moved dates, search, meeting files, writers, and `notewake-mcp.exe` with the same five tools.
+- `kit/`: the Mac app's NotewakeKit in Rust: notes format, spoken promises, moved dates, search, meeting files, writers, and `notewake-mcp.exe` with the same 13 tools.
 - `app/`: the window (Tauri 2, plain HTML and JavaScript), the recorder (cpal: microphone and WASAPI loopback) and speech (sherpa-onnx).
 - Target `x86_64-pc-windows-gnu`: mingw-w64 links everything on a Mac, with no Windows SDK to download. sherpa-onnx ships as prebuilt DLLs that need no Visual C++ runtime, and the same version runs on a Mac, so recognition is tested there.
 

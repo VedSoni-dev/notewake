@@ -69,7 +69,7 @@ pub fn rank<'a>(query: &str, meetings: &'a [Meeting], limit: usize) -> Vec<Hit<'
     let mut out: Vec<Hit> = meetings.iter().filter_map(|m| {
         let mut scored: Vec<(&Line, f64)> = m.lines.iter().map(|l| (l, hits(&l.text))).filter(|x| x.1 > 0.0).collect();
         scored.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.start.total_cmp(&b.0.start)));
-        let score = hits(&m.title) * 4.0 + hits(&m.notes) * 3.0 + m.blocks.iter().map(|b| hits(&b.text)).sum::<f64>() * 1.5 + scored.iter().take(8).map(|x| x.1).sum::<f64>();
+        let score = hits(&m.title) * 4.0 + hits(&m.notes) * 3.0 + hits(&m.people.iter().flatten().cloned().collect::<Vec<_>>().join(" ")) * 3.0 + m.blocks.iter().map(|b| hits(&b.text)).sum::<f64>() * 1.5 + scored.iter().take(8).map(|x| x.1).sum::<f64>();
         (score > 0.0).then(|| Hit { meeting: m, score, excerpts: scored.iter().take(5).map(|x| x.0).collect() })
     }).collect();
     out.sort_by(|a, b| b.score.total_cmp(&a.score));

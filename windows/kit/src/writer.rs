@@ -6,24 +6,6 @@ use regex::Regex;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::OnceLock;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Template { General, OneOnOne, Customer, Standup, Interview, Lecture }
-impl Template {
-    pub const ALL: [(Template, &'static str); 6] = [(Template::General, "General"), (Template::OneOnOne, "One-on-one"), (Template::Customer, "Customer call"),
-        (Template::Standup, "Standup"), (Template::Interview, "Interview"), (Template::Lecture, "Lecture")];
-    pub fn named(s: &str) -> Template { Template::ALL.iter().find(|t| t.1 == s).map(|t| t.0).unwrap_or(Template::General) }
-    pub fn guide(self) -> &'static str {
-        match self {
-            Template::General => "Group by topic.",
-            Template::OneOnOne => "Group into wins, worries, feedback and growth, using only the groups that came up.",
-            Template::Customer => "Group into their situation, what they need, objections, budget and timing, using only the groups that came up.",
-            Template::Standup => "Group by person: what moved, what is next, what is stuck.",
-            Template::Interview => "Group into background, strengths shown, concerns and questions they asked. Report what was said; do not recommend a hiring decision.",
-            Template::Lecture => "Group by concept. Keep definitions, examples and anything flagged as important for a test.",
-        }
-    }
-}
-
 pub const FORMAT: &str = "Reply with plain lines only, in this format:
 # Topic name
 > one of the person's own notes, copied exactly
@@ -38,7 +20,7 @@ pub struct Writer<'a> { pub engine: &'a dyn Engine, pub names: Vec<String> }
 impl<'a> Writer<'a> {
     pub fn new(engine: &'a dyn Engine) -> Self { Writer { engine, names: vec![] } }
 
-    pub fn finish(&self, m: &Meeting, shape: Template, progress: &dyn Fn(f64)) -> Result<Vec<Block>, Fail> {
+    pub fn finish(&self, m: &Meeting, guide: &str, progress: &dyn Fn(f64)) -> Result<Vec<Block>, Fail> {
         if m.lines.is_empty() { return Err(Fail::say("There is no transcript yet. Record or import a meeting first.")); }
         let transcript = m.transcript();
         let chunks = chunk(&transcript, self.engine.part());
@@ -55,7 +37,7 @@ impl<'a> Writer<'a> {
                 typed.iter().map(|l| format!("> {l}{}", m.stamps.get(*l).map(|s| format!(" (typed at {})", clock(*s))).unwrap_or_default())).collect::<Vec<_>>().join("\n")
             };
             let part = if n > 1 { format!(" (part {} of {n})", i + 1) } else { String::new() };
-            raw += &self.engine.draft(shape.guide(), &format!("{names}THE PERSON'S OWN NOTES\n{mine}\n\nTRANSCRIPT{part}\n{c}"))?;
+            raw += &self.engine.draft(guide, &format!("{names}THE PERSON'S OWN NOTES\n{mine}\n\nTRANSCRIPT{part}\n{c}"))?;
             raw.push('\n');
             progress((i + 1) as f64 / n as f64);
         }

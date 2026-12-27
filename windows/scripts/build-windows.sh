@@ -21,5 +21,5 @@ D="dist/Notewake"; mkdir -p "$D"
 cp target/$T/release/notewake.exe "$D/Notewake.exe"; mv dist/notewake-mcp.exe "$D/"
 cp "$(find target/$T/release -name WebView2Loader.dll -path '*x64*' | head -1)" vendor/win/*.dll THIRD-PARTY.md "$D/"; cp LICENSE "$D/LICENSE.txt"; cp TESTING.md "$D/" 2>/dev/null || true
 (cd dist && zip -qr "Notewake-$V-windows-x64.zip" Notewake)
-cp target/$T/release/bundle/nsis/*.exe "dist/Notewake-$V-windows-x64-setup.exe"
+cp target/$T/release/bundle/nsis/Notewake_${V}_x64-setup.exe "dist/Notewake-$V-windows-x64-setup.exe"
 (cd dist && shasum -a 256 *.zip *.exe > SHA256SUMS.txt); ls -la dist "$D"

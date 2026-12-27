@@ -1,4 +1,5 @@
 //! The Mac app's KitTests, case for case, then the cases that are new on Windows.
+use notewake_kit::extras::*;
 use notewake_kit::engines::{connect_args, connect_command, curl_line, find_in, Cancel, Tool};
 use notewake_kit::lane::*;
 use notewake_kit::promises::{self, dated, merge, missed, moved, vows, Promise};
@@ -85,7 +86,7 @@ fn temp() -> Library { Library::new(Some(std::env::temp_dir().join(new_id()))) }
     assert!(c.len() > 5 && c.join("\n") == t);
 }
 #[test] fn empty_answer_is_an_error() {
-    assert!(matches!(Writer::new(&Echo("Sorry, no.")).finish(&sample(), Template::General, &|_| {}), Err(Fail::Message(_))));
+    assert!(matches!(Writer::new(&Echo("Sorry, no.")).finish(&sample(), "Group by topic.", &|_| {}), Err(Fail::Message(_))));
 }
 #[test] fn clock_round_trip() {
     assert_eq!(clock(3725.0), "1:02:05");
@@ -102,7 +103,7 @@ fn temp() -> Library { Library::new(Some(std::env::temp_dir().join(new_id()))) }
     assert!(call("save_finished_notes", format!(r##"{{"id":"{}","notes":"# Launch\n- [0:02] Opens March ninth"}}"##, m.id)).contains("Saved"));
     assert_eq!(lib.load(&m.id).unwrap().blocks.iter().filter(|b| b.mine).count(), 2);
     let names: Vec<String> = mcp::tools().as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().into()).collect();
-    assert_eq!(names, ["list_meetings", "search_meetings", "get_meeting", "list_tasks", "save_finished_notes"]);
+    assert_eq!(names, ["list_meetings", "search_meetings", "get_meeting", "list_tasks", "save_finished_notes", "search_transcripts", "list_people", "list_folders", "list_templates", "get_about_me", "save_about_me", "update_meeting", "create_meeting"]);
     assert!(s.handle("not json").unwrap().contains("-32700"));
     std::fs::remove_dir_all(lib.root).unwrap();
 }
@@ -114,7 +115,7 @@ fn temp() -> Library { Library::new(Some(std::env::temp_dir().join(new_id()))) }
     m.lines.push(line(45.0, Speaker::You, "I will book the Wednesday call with Omar."));
     m.lines.push(line(48.0, Speaker::Them, "Actually, wait, Wednesday is a holiday. Can we do Thursday?"));
     m.lines.push(line(52.0, Speaker::You, "Sure. I'll send version 3.5 of the plan tonight. I will also tell Priya."));
-    let b = Writer::new(&Echo("# Launch\n- [0:02] Opens March ninth\n! [0:40] Priya: send the revised quote by Friday\n! [0:52] You: send plan version 3.5 tonight")).finish(&m, Template::General, &|_| {}).unwrap();
+    let b = Writer::new(&Echo("# Launch\n- [0:02] Opens March ninth\n! [0:40] Priya: send the revised quote by Friday\n! [0:52] You: send plan version 3.5 tonight")).finish(&m, "Group by topic.", &|_| {}).unwrap();
     let tasks: Vec<&str> = b.iter().filter(|b| b.kind == Kind::Task).map(|b| b.text.as_str()).collect();
     assert_eq!(tasks, ["Priya: send the revised quote by Friday", "You: send plan version 3.5 tonight", "You: book the Thursday call with Omar", "You: tell Priya"]);
     assert_eq!(b.iter().filter(|b| b.mine).count(), 2);
@@ -213,4 +214,50 @@ fn temp() -> Library { Library::new(Some(std::env::temp_dir().join(new_id()))) }
     let names = ["Marisol Vega", "Oak Street", "SSO"].map(String::from);
     assert_eq!(tidy("We spend about$40,000. Ask Murisol, Mariso's team or Marisol.", &names), "We spend about $40,000. Ask Marisol, Mariso's team or Marisol.");
     assert_eq!(tidy("Marcel on Main Strict, ok.$18, US$5", &names), "Marcel on Main Strict, ok. $18, US$5");
+}
+
+#[test] fn people_and_companies() {
+    let p = Person::read("Ana Ruiz <ana@mail.northwind.co.uk>").unwrap();
+    assert_eq!((p.name.as_str(), p.company().as_deref()), ("Ana Ruiz", Some("Northwind")));
+    let s = Person::read("sam.lee@gmail.com").unwrap(); assert_eq!((s.name.as_str(), s.company()), ("Sam Lee", None));
+    assert_eq!(Person::read("a@tamu.edu").unwrap().company().as_deref(), Some("TAMU"));
+    assert_eq!(Person::list("Ana <a@b.com>, a@b.com; Bo"), ["Ana <a@b.com>", "Bo"]);
+    let a = Meeting { people: Some(vec!["Ana <a@b.com>".into()]), ..sample() }; let b = Meeting { people: Some(vec!["a@b.com".into(), "Bo".into()]), created: a.created + chrono::Duration::seconds(60), ..sample() };
+    let all = [a.clone(), b.clone()];
+    assert_eq!(contacts(&all).iter().map(|c| c.1.len()).collect::<Vec<_>>(), [2, 1]);
+    assert_eq!(earlier(&b, &all).iter().map(|m| &m.id).collect::<Vec<_>>(), [&a.id]); assert!(earlier(&a, &all).is_empty());
+}
+#[test] fn pasted_transcripts() {
+    let l = lines_from("[0:05] Ana Ruiz: We open Monday.\r\nYou: Great.\r\n\r\n1\r\n00:01:10,500 --> 00:01:12,000\r\nNote: the price is 15\r\nplain words");
+    assert_eq!((l[0].start, l[0].text.as_str(), l[0].spoken().as_str()), (5.0, "Ana Ruiz: We open Monday.", "Ana Ruiz: We open Monday."));
+    assert!(l[1].speaker == Speaker::You && l[1].text == "Great." && l[2].start == 70.0);
+}
+#[test] fn recipes_and_shapes() {
+    let lib = temp(); assert_eq!((lib.recipes().len(), lib.shapes().len(), lib.shape("nope").name.as_str()), (16, 18, "General"));
+    lib.save_own(&Extras { recipes: vec![Recipe { name: "Decisions".into(), prompt: "mine".into(), many: false }], shapes: vec![Shape { name: "Mine".into(), guide: "By colour.".into() }] }).unwrap();
+    assert!(lib.recipes().len() == 16 && lib.recipes()[0].prompt == "mine" && lib.shape("mine").guide == "By colour.");
+}
+#[test] fn assistant_can_organise() {
+    let s = notewake_kit::mcp::McpServer { library: temp() };
+    let call = |name: &str, args: serde_json::Value| { let r: serde_json::Value = serde_json::from_str(&s.handle(&serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } }).to_string()).unwrap()).unwrap(); (r["result"]["content"][0]["text"].as_str().unwrap().to_string(), r["result"]["isError"].as_bool().unwrap()) };
+    use serde_json::json;
+    assert!(call("create_meeting", json!({ "title": "Kiosk", "transcript": "[0:05] Ana: The price is fifteen dollars.\nYou: Agreed.", "people": ["Ana <ana@northwind.com>"], "date": "2026-01-31T15:00:00Z" })).0.starts_with("Made"));
+    let id = s.library.all()[0].id.clone();
+    assert!(call("search_transcripts", json!({ "query": "price", "person": "northwind" })).0.contains("[0:05] Ana: The price"));
+    assert_eq!(call("search_transcripts", json!({ "query": "price", "person": "acme" })).0, "Nobody said that.");
+    call("update_meeting", json!({ "id": id, "folder": "Sales", "add_notes": "ask about tubes" }));
+    let m = s.library.load(&id).unwrap(); assert_eq!((m.folder.as_deref(), m.notes.as_str(), m.title.as_str(), m.people.is_some()), (Some("Sales"), "ask about tubes", "Kiosk", true));
+    assert!(call("list_people", json!({})).0.contains("Northwind")); assert_eq!(call("list_folders", json!({})).0, "- Sales: 1");
+    call("save_about_me", json!({ "text": "Runs kiosks" })); assert_eq!(call("get_about_me", json!({})).0, "Runs kiosks");
+    assert!(call("create_meeting", json!({ "title": "x", "date": "yesterday" })).1);
+}
+#[test] fn sending_out() {
+    let m = Meeting { title: "=1+1".into(), blocks: vec![Block::new(Kind::Heading, "Price", None), Block::new(Kind::Task, "You: send \"it\"", None)], ..sample() };
+    assert!(hook_body("http://example.com", &m).is_err() && hook_body("https://hooks.slack.com/x", &m).unwrap()["text"].as_str().unwrap().contains("*Price*") && hook_body("https://example.com/x", &m).unwrap()["tasks"].is_array());
+    assert_eq!(mail_link("Subject: Hi & bye\n\nOne\nTwo", &[Person::read("a@b.com").unwrap()]).unwrap(), "mailto:a@b.com?subject=Hi%20%26%20bye&body=One%0ATwo");
+    assert!(csv(&[m]).contains("\"'=1+1\""));
+}
+#[test] fn scraps_are_tidied() {
+    assert_eq!(scrub("Here you go\nSubject: Hi\n\nThanks [0:12].\n- ME: fix the line\n- You: send me the file\n[0:34] You: I will print them.\n\n\n\n[0:21] Ana: Sure."), "Subject: Hi\n\nThanks.\n- Me: fix the line\n- You: send me the file");
+    assert_eq!(scrub("- MEETING: Kiosk, ME raised it [0:24]"), "- Kiosk, You raised it [0:24]"); assert_eq!(untimed("Agreed [0:17, 0:29] today"), "Agreed today");
 }
