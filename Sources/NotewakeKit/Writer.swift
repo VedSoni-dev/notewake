@@ -19,21 +19,6 @@ extension Engine {
 
 public struct EngineError: LocalizedError { public let message: String; public init(_ m: String) { message = m }; public var errorDescription: String? { message } }
 
-public enum Template: String, CaseIterable, Codable, Sendable, Identifiable {
-    case general = "General", oneOnOne = "One-on-one", customer = "Customer call", standup = "Standup", interview = "Interview", lecture = "Lecture"
-    public var id: String { rawValue }
-    var guide: String {
-        switch self {
-        case .general: "Group by topic."
-        case .oneOnOne: "Group into wins, worries, feedback and growth, using only the groups that came up."
-        case .customer: "Group into their situation, what they need, objections, budget and timing, using only the groups that came up."
-        case .standup: "Group by person: what moved, what is next, what is stuck."
-        case .interview: "Group into background, strengths shown, concerns and questions they asked. Report what was said; do not recommend a hiring decision."
-        case .lecture: "Group by concept. Keep definitions, examples and anything flagged as important for a test."
-        }
-    }
-}
-
 /// Finishes the person's notes from the transcript. Their own lines always survive, word for word.
 public struct Writer: Sendable {
     let engine: any Engine
@@ -49,7 +34,7 @@ public struct Writer: Sendable {
     Use only facts in the transcript. Keep names, numbers and dates exactly as spoken. Never invent an owner or a deadline. Keep each line under 25 words. No introduction, no closing.
     """
 
-    public func finish(_ m: Meeting, shape: Template, progress: (@Sendable (Double) -> Void)? = nil) async throws -> [Block] {
+    public func finish(_ m: Meeting, shape: NoteShape, progress: (@Sendable (Double) -> Void)? = nil) async throws -> [Block] {
         guard !m.lines.isEmpty else { throw EngineError("There is no transcript yet. Record or import a meeting first.") }
         let chunks = Writer.chunk(m.transcript, limit: engine.part)
         var raw = ""

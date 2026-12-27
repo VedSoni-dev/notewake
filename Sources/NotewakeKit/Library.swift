@@ -52,7 +52,7 @@ public struct Library: Sendable {
         }
         return meetings.compactMap { m in
             let scored = m.lines.map { ($0, hits($0.text)) }.filter { $0.1 > 0 }.sorted { ($0.1, $1.0.start) > ($1.1, $0.0.start) }
-            let score = hits(m.title) * 4 + hits(m.notes) * 3 + m.blocks.map { hits($0.text) }.reduce(0, +) * 1.5 + scored.prefix(8).map(\.1).reduce(0, +)
+            let score = hits(m.title) * 4 + hits(m.notes) * 3 + hits((m.people ?? []).joined(separator: " ")) * 3 + m.blocks.map { hits($0.text) }.reduce(0, +) * 1.5 + scored.prefix(8).map(\.1).reduce(0, +)
             return score > 0 ? Hit(meeting: m, score: score, excerpts: scored.prefix(5).map(\.0)) : nil
         }.sorted { $0.score > $1.score }.prefix(limit).map { $0 }
     }

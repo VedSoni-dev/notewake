@@ -14,6 +14,7 @@ import SwiftUI
                     #if DEBUG
                     if let i = CommandLine.arguments.firstIndex(of: "--live") { return await Rehearsal.live(Double(CommandLine.arguments[i + 1]) ?? 30) }
                     if let i = CommandLine.arguments.firstIndex(of: "--draw") { return await Rehearsal.redraw(CommandLine.arguments[i + 1]) }
+                    if let i = CommandLine.arguments.firstIndex(of: "--tour") { return await Rehearsal.tour(CommandLine.arguments[i + 1]) }
                     if let i = CommandLine.arguments.firstIndex(of: "--rehearse") { return await Rehearsal.run(Array(CommandLine.arguments[(i + 1)...])) }
                     if ProcessInfo.processInfo.environment["PUBLIK_SELF_TEST"] == nil { open = true; return } // a source build for development has no app token
                     #endif
@@ -22,7 +23,7 @@ import SwiftUI
         }
         .windowStyle(.hiddenTitleBar).defaultSize(width: 1240, height: 780)
         .commands {
-            CommandGroup(replacing: .newItem) { Button("New Meeting") { app.new() }.keyboardShortcut("n"); Button("Import Recording…") { app.importAudio() }.keyboardShortcut("i", modifiers: [.command, .shift]) }
+            CommandGroup(replacing: .newItem) { Button("New Meeting") { app.new() }.keyboardShortcut("n"); Button("Import Recording…") { app.importAudio() }.keyboardShortcut("i", modifiers: [.command, .shift]); Button("Paste Transcript…") { app.pasting = true }; Button("Ask Your Meetings") { app.go(.chat) }.keyboardShortcut("j") }
         }
         Settings { SettingsView().environment(app) }
     }

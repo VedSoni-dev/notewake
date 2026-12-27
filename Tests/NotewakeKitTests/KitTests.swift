@@ -74,7 +74,7 @@ struct Echo: Engine { let name = "Echo"; let window: Int; let text: String; func
         #expect(c.count > 5 && c.joined(separator: "\n") == t)
     }
     @Test func emptyAnswerIsAnError() async {
-        await #expect(throws: EngineError.self) { try await Writer(Echo(window: 9000, text: "Sorry, no.")).finish(sample(), shape: .general) }
+        await #expect(throws: EngineError.self) { try await Writer(Echo(window: 9000, text: "Sorry, no.")).finish(sample(), shape: Extras.builtIn.shapes[0]) }
     }
     @Test func clockRoundTrip() { #expect(clock(3725) == "1:02:05" && seconds("1:02:05") == 3725 && seconds("0:07") == 7 && seconds("x") == nil) }
     @Test func mcpReadsSearchesAndSaves() throws {
@@ -88,5 +88,56 @@ struct Echo: Engine { let name = "Echo"; let window: Int; let text: String; func
         #expect(call("get_meeting", #"{"id":"../../etc/passwd"}"#).contains("\"isError\":true"))
         #expect(call("save_finished_notes", ##"{"id":"\##(m.id.uuidString)","notes":"# Launch\n- [0:02] Opens March ninth"}"##).contains("Saved"))
         #expect(lib.load(m.id)!.blocks.filter(\.mine).count == 2)
+    }
+
+    @Test func peopleAndCompanies() {
+        let p = Person("Ana Ruiz <ana@mail.northwind.co.uk>")!
+        #expect(p.name == "Ana Ruiz" && p.company == "Northwind")
+        #expect(Person("sam.lee@gmail.com")?.name == "Sam Lee" && Person("sam.lee@gmail.com")?.company == nil)
+        #expect(Person.list("Ana <a@b.com>, a@b.com; Bo") == ["Ana <a@b.com>", "Bo"])
+        var a = sample(), b = sample(); a.people = ["Ana <a@b.com>"]; b.people = ["a@b.com", "Bo"]; b.id = UUID(); b.created = a.created.addingTimeInterval(60)
+        #expect(contacts(in: [a, b]).map(\.meetings.count) == [2, 1])
+        #expect(Library.earlier(b, in: [a, b]).map(\.id) == [a.id] && Library.earlier(a, in: [a, b]).isEmpty)
+    }
+    @Test func oldMeetingFilesStillOpen() throws {
+        let old = #"{"blocks":[],"created":"2026-01-02T03:04:05Z","duration":1,"id":"\#(UUID().uuidString)","levels":[],"lines":[],"notes":"x","stamps":{},"title":"Old"}"#
+        #expect(try Library.decoder.decode(Meeting.self, from: Data(old.utf8)).attendees.isEmpty)
+    }
+    @Test func pastedTranscripts() {
+        let l = Meeting.lines(from: "[0:05] Ana Ruiz: We open Monday.\nYou: Great.\n\n1\n00:01:10,500 --> 00:01:12,000\nNote: the price is 15\nplain words")
+        #expect(l.map(\.start).prefix(1) == [5] && l[0].text == "Ana Ruiz: We open Monday." && l[1].speaker == .you && l[1].text == "Great.")
+        #expect(l[2].start == 70)
+    }
+    @Test func recipesAndShapes() {
+        let lib = Library(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        #expect(lib.recipes.count == 16 && lib.shapes.count == 18 && lib.shape("nope").name == "General")
+        lib.own = Extras(recipes: [Recipe(name: "Decisions", prompt: "mine")], shapes: [NoteShape(name: "Mine", guide: "By colour.")])
+        #expect(lib.recipes.count == 16 && lib.recipes[0].prompt == "mine" && lib.shape("mine").guide == "By colour.")
+    }
+    @Test func assistantCanOrganise() throws {
+        let lib = Library(root: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)), s = MCPServer(library: lib)
+        #expect(try s.call("create_meeting", ["title": "Kiosk", "transcript": "[0:05] Ana: The price is fifteen dollars.\nYou: Agreed.", "people": ["Ana <ana@northwind.com>"], "date": "2026-01-31T15:00:00Z"]).hasPrefix("Made"))
+        let m = lib.all()[0]
+        #expect(m.lines.count == 2 && m.people == ["Ana <ana@northwind.com>"])
+        #expect(try s.call("search_transcripts", ["query": "price", "person": "northwind"]).contains("[0:05] Them: Ana: The price"))
+        #expect(try s.call("search_transcripts", ["query": "price", "person": "acme"]) == "Nobody said that.")
+        _ = try s.call("update_meeting", ["id": m.id.uuidString, "folder": "Sales", "add_notes": "ask about tubes"])
+        #expect(lib.load(m.id)?.folder == "Sales" && lib.load(m.id)?.notes == "ask about tubes" && lib.load(m.id)?.title == "Kiosk")
+        #expect(try s.call("list_people", [:]).contains("Northwind") && s.call("list_folders", [:]) == "- Sales: 1")
+        _ = try s.call("save_about_me", ["text": "Runs kiosks"]); #expect(try s.call("get_about_me", [:]) == "Runs kiosks")
+        #expect(throws: EngineError.self) { try s.call("create_meeting", ["title": "x", "date": "yesterday"]) }
+    }
+    @Test func sendingOut() throws {
+        var m = sample(); m.blocks = [Block(kind: .heading, text: "Price"), Block(kind: .task, text: "You: send \"it\"")]
+        #expect(throws: EngineError.self) { try Hook.request("http://example.com", m) }
+        #expect(String(decoding: try Hook.request("https://hooks.slack.com/x", m).httpBody!, as: UTF8.self).contains("*Price*"))
+        #expect(String(decoding: try Hook.request("https://example.com/x", m).httpBody!, as: UTF8.self).contains("\"tasks\""))
+        #expect(mailLink("Subject: Hi & bye\n\nOne\nTwo", to: [Person("a@b.com")!])?.absoluteString == "mailto:a@b.com?subject=Hi%20%26%20bye&body=One%0ATwo")
+        m.title = "=1+1"; #expect(Meeting.csv([m]).contains("\"'=1+1\""))
+    }
+    @Test func scrapsAreTidied() {
+        #expect(Writer.tidy("Here you go\nSubject: Hi\n\nThanks [0:12].\n- ME: fix the line\n- You: send me the file\n[0:34] You: I will print them.\n\n\n\n[0:21] Ana: Sure.") == "Subject: Hi\n\nThanks.\n- Me: fix the line\n- You: send me the file")
+        #expect(Writer.tidy("- MEETING: Kiosk, ME raised it [0:24]") == "- Kiosk, You raised it [0:24]")
+        #expect(Writer.untimed("Agreed [0:17, 0:29] today") == "Agreed today" && Person("a@tamu.edu")?.company == "TAMU")
     }
 }

@@ -24,7 +24,7 @@ extension PublikSignInUI { func open(_ url: URL) {} } // the gate calls signIn(_
 
 enum Publik {
     static let appSlug = "notewake"
-    static let appVersion = "1.0.0"
+    static let appVersion = "1.1.0"
     /// false: the app calls no model. It still signs in and counts users; it stores no choice.
     static let usesAI = true
     static let origin = ProcessInfo.processInfo.environment["PUBLIK_ORIGIN"] ?? "https://publikhq.com" // PUBLIK_ORIGIN: tests only

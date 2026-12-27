@@ -9,13 +9,20 @@ struct MainView: View {
         HStack(spacing: 0) {
             Sidebar().frame(width: 216)
             Rectangle().fill(Look.hair).frame(width: 1)
-            Group { if let m = app.current { Page(meeting: m).id(m.id) } else { Home() } }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.page)
+            Group {
+                if let m = app.current { Page(meeting: m).id(m.id) } else {
+                    switch app.place { case .home: Home(); case .chat: Chat(); case .people: People(); case .recipes: Recipes(); case .about: About() }
+                }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.page)
             if app.panelOpen, app.current != nil {
                 Rectangle().fill(Look.hair).frame(width: 1)
                 SidePanel().frame(width: 330)
             }
         }
         .foregroundStyle(Look.ink).tint(Look.ink).background(Look.page)
+        .overlay(alignment: .topTrailing) { if app.callSeen, app.recordingID == nil { CallSeen().padding(18).transition(.move(edge: .top).combined(with: .opacity)) } }
+        .animation(.snappy, value: app.callSeen)
+        .sheet(isPresented: $app.pasting) { PasteSheet() }
         .alert("Notewake", isPresented: Binding(get: { app.problem != nil }, set: { if !$0 { app.problem = nil } })) { Button("OK") {} } message: { Text(app.problem ?? "") }
         .onChange(of: app.payment) { _, body in
             guard let body else { return }
@@ -34,7 +41,11 @@ struct Sidebar: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(Look.soft)
                 TextField("Search", text: $app.query).textFieldStyle(.plain)
             }.font(.system(size: 13)).padding(.horizontal, 10).frame(height: 32).background(Look.wash, in: RoundedRectangle(cornerRadius: 9)).padding(.top, 48).padding(.bottom, 10)
-            item("Home", "house", on: app.selected == nil && app.folder == nil && app.query.isEmpty) { app.home() }
+            item("Home", "house", on: app.selected == nil && app.folder == nil && app.query.isEmpty && app.place == .home) { app.home() }
+            item("Chat", "bubble.left", on: app.selected == nil && app.place == .chat && app.folder == nil && app.person == nil) { app.go(.chat) }
+            item("People", "person.2", on: app.selected == nil && app.place == .people) { app.go(.people) }
+            item("Recipes", "text.badge.star", on: app.selected == nil && app.place == .recipes) { app.go(.recipes) }
+            item("About me", "person.text.rectangle", on: app.selected == nil && app.place == .about) { app.go(.about) }
             if let id = app.recordingID, let m = app.meetings.first(where: { $0.id == id }) {
                 item(m.displayTitle, "waveform", tint: Look.flare, on: app.selected == id) { app.open(m); app.showRaw = true }
             }
@@ -104,8 +115,8 @@ struct Home: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(app.query.isEmpty ? app.folder ?? "Coming up" : "Search").font(Look.title(30)); Spacer()
-                    Button { app.importAudio() } label: { Image(systemName: "square.and.arrow.down") }.buttonStyle(.plain).foregroundStyle(Look.soft).help("Import a recording (⇧⌘I)").accessibilityLabel("Import a recording").padding(.trailing, 8)
-                    Button { app.folder = nil; app.new() } label: { Label("New note", systemImage: "plus") }.buttonStyle(Pill(filled: true)).help("New meeting (⌘N)")
+                    Menu { Button("Import a recording…") { app.importAudio() }; Button("Paste a transcript…") { app.pasting = true } } label: { Image(systemName: "square.and.arrow.down") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().foregroundStyle(Look.soft).accessibilityLabel("Import").padding(.trailing, 8)
+                    Button { app.new() } label: { Label("New note", systemImage: "plus") }.buttonStyle(Pill(filled: true)).help("New meeting (⌘N)")
                 }.padding(.bottom, 18)
                 if app.query.isEmpty, app.folder == nil { upcoming.padding(.bottom, 14) }
                 ForEach(groups, id: \.0) { g in
@@ -113,8 +124,8 @@ struct Home: View {
                     ForEach(g.1) { Row(meeting: $0) }
                 }
                 if groups.isEmpty { Text(app.query.isEmpty ? "Your notes will collect here." : "Nothing said or typed matches that.").font(.system(size: 13)).foregroundStyle(Look.soft).padding(10).padding(.top, 14) }
-            }.frame(maxWidth: 680).padding(.horizontal, 40).padding(.top, 60).padding(.bottom, 40).frame(maxWidth: .infinity)
-        }
+            }.frame(maxWidth: 680).padding(.horizontal, 40).padding(.top, 60).padding(.bottom, 120).frame(maxWidth: .infinity)
+        }.overlay(alignment: .bottom) { if app.query.isEmpty { AskDock(hint: app.folder.map { "Ask about \($0)" } ?? "Ask anything about your meetings") { app.place = .chat } } }
     }
     var upcoming: some View {
         HStack(alignment: .top, spacing: 22) {
@@ -134,7 +145,8 @@ struct Home: View {
                             Text(e.title ?? "Untitled").fontWeight(.medium).lineLimit(1)
                             Text((Calendar.current.isDateInToday(e.startDate) ? "" : "Tomorrow, ") + e.startDate.formatted(date: .omitted, time: .shortened)).font(.system(size: 12)).foregroundStyle(Look.soft).monospacedDigit()
                         }
-                        Spacer(); Button("Take notes") { app.new(title: e.title ?? ""); app.record() }.buttonStyle(Pill()).disabled(app.recordingID != nil || app.starting)
+                        Spacer(); if let p = AppModel.people(e), !app.earlier(Meeting(people: p)).isEmpty { Button("Prepare") { let id = app.new(title: e.title ?? "", people: p); if let m = app.meetings.first(where: { $0.id == id }) { app.prepare(m) } }.buttonStyle(Pill()) }
+                        Button("Take notes") { app.new(title: e.title ?? "", people: AppModel.people(e)); app.record() }.buttonStyle(Pill()).disabled(app.recordingID != nil || app.starting)
                     }
                 }
             }.font(.system(size: 13.5)).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
@@ -157,7 +169,7 @@ struct Page: View {
             HStack(spacing: 14) {
                 Button { app.selected = nil } label: { Label(app.folder ?? "Home", systemImage: "chevron.left") }.help("Back to your notes")
                 Spacer()
-                Menu { Button("Copy as Markdown") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(meeting.markdown, forType: .string) }; Button("Save as Markdown…") { app.export(meeting) } } label: { Image(systemName: "square.and.arrow.up") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("Share")
+                Menu { Button("Copy as Markdown") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(meeting.markdown, forType: .string) }; Button("Save as Markdown…") { app.export(meeting) }; Divider(); Button("Draft follow-up email") { follow() }.disabled(meeting.lines.isEmpty || app.busy != nil); Button(app.hook.contains("hooks.slack.com") ? "Send to Slack" : "Send to webhook") { app.sendOut(meeting) }.disabled(app.hook.isEmpty || meeting.blocks.isEmpty || app.busy != nil) } label: { Image(systemName: "square.and.arrow.up") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("Share")
                 Button { withAnimation(.snappy) { app.panelOpen.toggle() } } label: { Image(systemName: "sidebar.right") }.help("Transcript and questions").accessibilityLabel("Transcript and questions")
             }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Look.soft).padding(.horizontal, 20).frame(height: 48)
             ScrollView {
@@ -169,11 +181,13 @@ struct Page: View {
                     HStack(spacing: 7) {
                         Chip(icon: "calendar", text: Calendar.current.isDateInToday(meeting.created) ? "Today" : meeting.created.formatted(.dateTime.month(.abbreviated).day()))
                         if meeting.duration > 0 { Chip(icon: "clock", text: clock(meeting.duration)) }
+                        PeopleChip(meeting: meeting)
                         if let f = meeting.folder { Chip(icon: "folder", text: f) }
                         if let w = meeting.writtenBy, !raw { Chip(icon: "sparkle", text: w) }
                         Spacer(minLength: 0)
                         if !meeting.blocks.isEmpty { versions }
                     }.padding(.top, 6).padding(.bottom, 20)
+                    if meeting.lines.isEmpty { Brief(meeting: meeting) }
                     if raw { editor } else { ForEach(meeting.blocks) { BlockRow(meeting: meeting, block: $0) { jump($0) } } }
                 }.frame(maxWidth: 660, alignment: .leading).padding(.horizontal, 40).padding(.top, 22).padding(.bottom, 130).frame(maxWidth: .infinity)
             }
@@ -198,15 +212,16 @@ struct Page: View {
             } else if !meeting.lines.isEmpty, !live, raw || meeting.blocks.isEmpty {
                 Button { app.write(meeting.id) } label: { Label(meeting.blocks.isEmpty ? "Finish my notes" : "Finish them again", systemImage: "sparkle").padding(.horizontal, 6) }.buttonStyle(Pill(filled: true)).keyboardShortcut(.return, modifiers: .command)
             }
+            if question.hasPrefix("/") { RecipeList(typed: question, many: false, pick: run).frame(maxWidth: 600) }
             HStack(spacing: 10) {
                 HStack(spacing: 2) {
                     recordButton
                     Button { withAnimation(.snappy) { app.panelOpen = !(app.panelOpen && app.panel == .transcript); app.panel = .transcript } } label: { Image(systemName: "text.quote").font(.system(size: 12.5)).foregroundStyle(Look.soft).frame(width: 34, height: 44).contentShape(Rectangle()) }.buttonStyle(.plain).help("Show the transcript").accessibilityLabel("Show the transcript")
                 }.padding(.leading, 16).padding(.trailing, 6).modifier(Floating())
                 HStack(spacing: 8) {
-                    TextField("Ask about this meeting", text: $question).textFieldStyle(.plain).font(.system(size: 13.5)).onSubmit(send)
+                    TextField("Ask about this meeting, or / for recipes", text: $question).textFieldStyle(.plain).font(.system(size: 13.5)).onSubmit(send)
                     if !meeting.lines.isEmpty, !live {
-                        Menu(app.shape.rawValue) { ForEach(Template.allCases) { s in Button(s.rawValue) { app.shape = s; app.write(meeting.id) } } }.menuStyle(.borderlessButton).fixedSize().font(.system(size: 12.5)).foregroundStyle(Look.soft).help("Rewrite the notes in another shape").disabled(app.busy != nil)
+                        Menu(app.library.shape(app.shape).name) { ForEach(app.shapes) { s in Button(s.name) { app.shape = s.name; app.write(meeting.id) } }; Divider(); Button("Make your own…") { app.go(.recipes) } }.menuStyle(.borderlessButton).fixedSize().font(.system(size: 12.5)).foregroundStyle(Look.soft).help("Rewrite the notes in another shape").disabled(app.busy != nil)
                     }
                     Button(action: send) { Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold)).foregroundStyle(Look.page).frame(width: 28, height: 28).background(question.isEmpty ? Look.soft.opacity(0.45) : Look.ink, in: Circle()) }.buttonStyle(.plain).disabled(question.isEmpty || app.busy != nil).accessibilityLabel("Ask")
                 }.padding(.leading, 18).padding(.trailing, 9).modifier(Floating())
@@ -214,8 +229,11 @@ struct Page: View {
         }.padding(.horizontal, 32).padding(.top, 40).padding(.bottom, 20).frame(maxWidth: .infinity)
         .background(LinearGradient(colors: [Look.page.opacity(0), Look.page], startPoint: .top, endPoint: .center).allowsHitTesting(false))
     }
+    func follow() { if let r = app.recipes.first(where: { $0.name == "Follow-up email" }) { run(r) } }
+    func run(_ r: Recipe) { guard app.busy == nil else { return }; question = ""; app.askEverything = false; withAnimation(.snappy) { app.panelOpen = true }; app.panel = .ask; app.ask(r.name, recipe: r) }
     func send() {
         let q = question.trimmingCharacters(in: .whitespaces); guard !q.isEmpty, app.busy == nil else { return }
+        if q.hasPrefix("/") { if let r = RecipeList.match(q, app.recipes, many: false).first { run(r) }; return }
         question = ""; withAnimation(.snappy) { app.panelOpen = true }; app.panel = .ask; app.ask(q)
     }
     var recordButton: some View {
@@ -299,11 +317,9 @@ struct SidePanel: View {
                 VStack(alignment: .leading, spacing: 16) {
                     if app.answers.isEmpty {
                         Text("Ask about what was said. Answers point to the moment.").font(.system(size: 13)).foregroundStyle(Look.soft)
-                        ForEach(["What did we decide?", "What do I owe people?", "Draft a short follow-up email"], id: \.self) { q in Button(q) { app.ask(q) }.buttonStyle(Pill()).disabled(app.busy != nil) }
+                        ForEach(app.recipes.filter { !$0.many }.prefix(6)) { r in Button(r.name) { app.askEverything = false; app.ask(r.name, recipe: r) }.buttonStyle(Pill()).disabled(app.busy != nil) }
                     }
-                    ForEach(Array(app.answers.enumerated()), id: \.offset) { _, x in
-                        VStack(alignment: .leading, spacing: 5) { Text(x.q).font(.system(size: 13, weight: .semibold)); Text((try? AttributedString(markdown: x.a, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(x.a)).font(.system(size: 13)).lineSpacing(3).textSelection(.enabled) }
-                    }
+                    Answers(people: app.current?.attendees ?? [])
                     if let b = app.busy { HStack { ProgressView().controlSize(.small); Text(b).font(.system(size: 12)).foregroundStyle(Look.soft) } }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -337,9 +353,14 @@ struct SettingsView: View {
                         Button("Copy command") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(AppModel.connectCommand(t), forType: .string) }
                         Button("Connect") { status[t.rawValue] = "Connecting…"; Task { status[t.rawValue] = await app.connect(t) } }.disabled(CommandEngine.find(t.rawValue) == nil) }
                 }
-                Text("Adds a local MCP server. It reads your meetings and can save finished notes. What it reads goes to that assistant's company.").font(.callout).foregroundStyle(.secondary)
+                Text("Adds a local MCP server. It reads your meetings and, when you ask, renames, files, imports and writes notes. What it reads goes to that assistant's company.").font(.callout).foregroundStyle(.secondary)
             }
-            Section("Your data") { Button("Show my meetings in Finder") { NSWorkspace.shared.open(app.library.folder) }; Text("Audio is never saved. Notes and transcripts stay in this folder.").font(.callout).foregroundStyle(.secondary) }
+            Section("Calls") { Toggle("Offer to take notes when a call starts", isOn: $app.watchCalls); Text("Notewake checks whether another app is using the microphone. It hears nothing until you press Record.").font(.callout).foregroundStyle(.secondary) }
+            Section("Send notes to Slack, Zapier or your own tools") {
+                SecureField("Webhook", text: $app.hook, prompt: Text("https://hooks.slack.com/…")).labelsHidden()
+                Text("Paste an incoming webhook address. Nothing is sent until you pick Send from a meeting's share menu.").font(.callout).foregroundStyle(.secondary)
+            }
+            Section("Your data") { Button("Export everything as a spreadsheet…") { app.exportAll() }; Button("Show my meetings in Finder") { NSWorkspace.shared.open(app.library.folder) }; Text("Audio is never saved. Notes and transcripts stay in this folder.").font(.callout).foregroundStyle(.secondary) }
         }.formStyle(.grouped).frame(width: 540, height: 560)
     }
 }

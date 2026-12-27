@@ -17,6 +17,8 @@ public struct Line: Codable, Identifiable, Hashable, Sendable {
 }
 
 extension Line {
+    /// "Them: hello", or "Ana: hello" when a pasted transcript said who it was.
+    public var spoken: String { speaker == .them && text.range(of: #"^\p{L}[\p{L}\p{M}'’. \-]{0,39}: "#, options: .regularExpression) != nil ? text : "\(speaker.label): \(text)" }
     /// The same words picked up by the other lane a moment apart. Short replies ("I will.") are never judged: too little to go on.
     public func echoes(_ o: Line) -> Bool {
         func bag(_ s: String) -> Set<String> { Set(s.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }) }
@@ -54,18 +56,22 @@ public struct Meeting: Codable, Identifiable, Hashable, Sendable {
     /// Loudness, one value a second, 0...1. Drawn as the ribbon above the page.
     public var levels: [Float]
     public var writtenBy: String?
+    /// Who was there: "Name <email>", an email or a name.
+    public var people: [String]?
+    /// What to know before walking in.
+    public var brief: String?
 
     public init(id: UUID = UUID(), title: String = "", created: Date = Date(), duration: Double = 0, folder: String? = nil,
                 notes: String = "", stamps: [String: Double] = [:], lines: [Line] = [], blocks: [Block] = [],
-                levels: [Float] = [], writtenBy: String? = nil) {
+                levels: [Float] = [], writtenBy: String? = nil, people: [String]? = nil) {
         self.id = id; self.title = title; self.created = created; self.duration = duration; self.folder = folder
-        self.notes = notes; self.stamps = stamps; self.lines = lines; self.blocks = blocks; self.levels = levels; self.writtenBy = writtenBy
+        self.notes = notes; self.stamps = stamps; self.lines = lines; self.blocks = blocks; self.levels = levels; self.writtenBy = writtenBy; self.people = people
     }
 
     public var displayTitle: String { title.trimmingCharacters(in: .whitespaces).isEmpty ? "Untitled meeting" : title }
 
     public var transcript: String {
-        lines.sorted { $0.start < $1.start }.map { "[\(clock($0.start))] \($0.speaker.label): \($0.text)" }.joined(separator: "\n")
+        lines.sorted { $0.start < $1.start }.map { "[\(clock($0.start))] \($0.spoken)" }.joined(separator: "\n")
     }
 
     public var markdown: String {

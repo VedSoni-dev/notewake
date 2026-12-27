@@ -37,6 +37,29 @@ import SwiftUI
         } catch { print("FAILED \(error)") } }
         exit(0)
     }
+    /// `Notewake --tour out/`: finishes every unfinished meeting for real, runs recipes, a brief and a profile, and draws each screen.
+    static func tour(_ dir: String) async {
+        setvbuf(stdout, nil, _IOLBF, 0)
+        let model = AppModel(); model.watchCalls = false
+        func rest() async throws { while model.busy != nil { try await Task.sleep(for: .milliseconds(200)) }; if let p = model.problem { print("PROBLEM", p); model.problem = nil } }
+        do {
+            for m in model.meetings where m.blocks.isEmpty && !m.lines.isEmpty { model.open(m); model.write(m.id); try await rest() }
+            let done = model.meetings.first { !$0.lines.isEmpty }!, next = model.meetings.first { $0.lines.isEmpty }!
+            model.home(); try await shot(model, "1-home", dark: false, to: dir)
+            model.go(.chat); try await shot(model, "2-chat", dark: false, to: dir)
+            model.ask("Weekly recap", recipe: model.recipes.first { $0.name == "Weekly recap" }); try await rest(); model.ask("Who thought the price was too high?"); try await rest()
+            for x in model.answers { print("## \(x.q)\n\(x.a)\n") }; try await shot(model, "3-chat-answer", dark: false, to: dir)
+            model.go(.people); try await shot(model, "4-people", dark: false, to: dir)
+            model.person = contacts(in: model.meetings)[0].id; try await shot(model, "5-person", dark: false, to: dir)
+            model.go(.recipes); try await shot(model, "6-recipes", dark: false, to: dir)
+            model.go(.about); if model.about.isEmpty { model.writeAbout(); try await rest() }; print("## ABOUT\n\(model.about)\n"); try await shot(model, "7-about", dark: true, to: dir)
+            model.open(next); model.prepare(next); try await rest(); print("## BRIEF\n\(model.current?.brief ?? "none")\n"); try await shot(model, "8-brief", dark: false, to: dir)
+            model.open(done); model.panelOpen = true; model.panel = .ask; model.ask("Follow-up email", recipe: model.recipes.first { $0.name == "Follow-up email" }); try await rest()
+            print("## EMAIL\n\(model.answers.last?.a ?? "none")\nmail link: \(mailLink(model.answers.last?.a ?? "", to: done.attendees)?.absoluteString.prefix(120) ?? "none")"); model.callSeen = true; try await shot(model, "9-email", dark: false, to: dir)
+            model.flushAll()
+        } catch { print("FAILED \(error)") }
+        exit(0)
+    }
     static func shot(_ model: AppModel, _ name: String, dark: Bool, to dir: String) async throws {
         let v = NSHostingView(rootView: MainView(gate: GateModel()).environment(model).frame(width: 1240, height: 780))
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1240, height: 780), styleMask: .borderless, backing: .buffered, defer: false)
@@ -63,7 +86,7 @@ import SwiftUI
                 let p = l.split(separator: " ", maxSplits: 1); m.editNotes(m.notes + (m.notes.isEmpty ? "" : "\n") + p[1], now: Double(p[0]))
             }
             let t1 = Date(), w = Writer(try model.engine())
-            m.title = try await w.title(m); m.blocks = try await w.finish(m, shape: model.shape); m.writtenBy = try model.engine().name
+            m.title = try await w.title(m); m.blocks = try await w.finish(m, shape: model.library.shape(model.shape)); m.writtenBy = try model.engine().name
             print("written in \(String(format: "%.1f", Date().timeIntervalSince(t1)))s\n\nTRANSCRIPT\n\(m.transcript)\n\nNOTES\n\(m.markdown)")
             print("\nASK\n" + (try await w.ask("What is still undecided?", about: [m])))
             try model.library.save(m); model.reload(); model.selected = m.id
